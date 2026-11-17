@@ -14,5 +14,4 @@ Open a notebook in Colab, choose the T4 GPU runtime, run all cells.
 
 The reranker notebook clones the [shared testbed](https://github.com/kimgerdes/ir2-testbed), takes its BM25 candidates and
 cross-encoder baseline, caches the Self-RAG scores on Google Drive (an interrupted run resumes), and writes
-`runs/<dataset>.json`, `reranker_results.csv` and the testbed's `results.json`.
-`MAX_DEPTH` in the configuration cell sets how many candidates are reranked (100 = same depth as the official baseline).
+`runs/<dataset>.json` and the testbed's `results.json`. `N_QUERIES = 20` gives a quick first run.
