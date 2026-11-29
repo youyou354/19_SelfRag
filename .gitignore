@@ -1,12 +1,4 @@
-# cloned repositories and downloaded data
-ir2-testbed/
-self-rag/
-data/
-
-# outputs that are rebuilt by the notebooks
-selfrag_cache/
 runs/
-*.jsonl
-
-.ipynb_checkpoints/
+self-rag/
 __pycache__/
+.ipynb_checkpoints/

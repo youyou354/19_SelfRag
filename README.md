@@ -1,17 +1,13 @@
-# Self-RAG (IR 2 seminar, paper 1)
+# Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection (Asai et al., ICLR 2024)
 
-Pair implementation of [Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection](https://arxiv.org/abs/2310.11511)
-(Asai et al., ICLR 2024) with `selfrag/selfrag_llama2_7b` in 4-bit on a Colab T4.
+Pair 19: Dominika Chojnacka, Youssef El Otmani. Method: `selfrag/selfrag_llama2_7b` (4-bit, no training) reads each query–document pair of the BM25 top-k once and scores it with its reflection tokens: the IsREL logit (`[Relevant]` − `[Irrelevant]`) after the passage, IsSUP (P(Fully) + 0.5 · P(Partially)) with the query as the answer to support, or P(Relevant) + IsSUP. Positions after k keep the BM25 order, so Recall@100 is BM25's. The scores are cached in `cache/`, so `method.py` reruns without a GPU. `reproduce.ipynb`: PopQA long-tail with retrieval off, on and adaptive.
 
-| Notebook | What it does |
-|---|---|
-| `Self_RAG.ipynb` | Reproduction on a PopQA subset: retrieval off, retrieval on (best of 5 passages by the critique score), adaptive retrieval. |
-| `SelfRAG_Reranker_BEIR.ipynb` | IsREL / IsSUP token probabilities as a passage scorer, evaluated as a reranker of the BM25 top-k on SciFact and NFCorpus (nDCG@10) against the course cross-encoder baseline. |
+From the testbed root, on a GPU with PyTorch for CUDA (on Windows, set `PYTHONUTF8=1` first):
 
-## Run
-
-Open a notebook in Colab, choose the T4 GPU runtime, run all cells.
-
-The reranker notebook clones the [shared testbed](https://github.com/kimgerdes/ir2-testbed), takes its BM25 candidates and
-cross-encoder baseline, caches the Self-RAG scores on Google Drive (an interrupted run resumes), and writes
-`runs/<dataset>.json` and the testbed's `results.json`. `N_QUERIES = 20` gives a quick first run.
+```
+pip install -r requirements.txt && pip install -U transformers accelerate bitsandbytes datasets jsonlines
+python pairs/19-self-rag/method.py
+python testbed.py score pairs/19-self-rag/runs --method "Self-RAG IsREL (llama2-7b 4-bit), BM25 top-100" --pair 19-self-rag --against ce
+jupyter nbconvert --to notebook --execute --inplace pairs/19-self-rag/reproduce.ipynb
+python pairs/19-self-rag/method.py --show scifact <query id>
+```
