@@ -1,6 +1,6 @@
 # Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection (Asai et al., ICLR 2024)
 
-Pair 19: Dominika Chojnacka, Youssef El Otmani. Method: `selfrag/selfrag_llama2_7b` (4-bit, no training) reads each query–document pair of the BM25 top-k once and scores it with its reflection tokens: the IsREL logit (`[Relevant]` − `[Irrelevant]`) after the passage, IsSUP (P(Fully) + 0.5 · P(Partially)) with the query as the answer to support, or P(Relevant) + IsSUP. Positions after k keep the BM25 order, so Recall@100 is BM25's. The scores are cached in `cache/`, so `method.py` reruns without a GPU. `reproduce.ipynb`: PopQA long-tail with retrieval off, on and adaptive.
+Pair 19: Dominika Chojnacka, Youssef El Otmani. Method: `selfrag/selfrag_llama2_7b` (4-bit, no training) reads each query–document pair of the BM25 top-k once and scores it with its reflection tokens: the IsREL logit (`[Relevant]` − `[Irrelevant]`) after the passage, IsSUP (P(Fully) + 0.5 · P(Partially)) with the query as the answer to support, or P(Relevant) + IsSUP. Positions after k keep the BM25 order, so Recall@100 is BM25's. The scores are cached in `cache/`, so `method.py` reruns without a GPU. `reproduce.ipynb`: PopQA long-tail with retrieval off, on and adaptive. `asqa.ipynb`: ASQA with retrieval off and on (segment-level beam search with citations), scored with ALCE (str-em, ROUGE-L, MAUVE, citation precision and recall).
 
 From the testbed root, on a GPU with PyTorch for CUDA (on Windows, set `PYTHONUTF8=1` first):
 
@@ -9,5 +9,6 @@ pip install -r requirements.txt && pip install -U transformers accelerate bitsan
 python pairs/19-self-rag/method.py
 python testbed.py score pairs/19-self-rag/runs --method "Self-RAG IsREL (llama2-7b 4-bit), BM25 top-100" --pair 19-self-rag --against ce
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/reproduce.ipynb
+jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/asqa.ipynb
 python pairs/19-self-rag/method.py --show scifact <query id>
 ```
