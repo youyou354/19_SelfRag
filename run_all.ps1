@@ -1,7 +1,9 @@
 # Whole GPU run of pair 19, unattended: setup, reranker, PopQA, ASQA, results pushed after each step.
 # From the testbed root: powershell -ExecutionPolicy Bypass -File pairs\19-self-rag\run_all.ps1
 # Run it again to continue after any stop. Logs in pairs\19-self-rag\logs\
+# -UseActivePython: use the Python of the active environment (e.g. a conda env whose PyTorch already sees the GPU) instead of .venv
 
+param([switch]$UseActivePython)
 $ErrorActionPreference = "Continue"
 $pair = "pairs\19-self-rag"
 $logs = "$pair\logs"
@@ -39,19 +41,24 @@ if ($free -lt 60) { Log ("warning: {0:N0} GB free for the models, about 60 GB ne
 
 $smi = nvidia-smi 2>$null | Out-String
 if (-not $smi) { Log "nvidia-smi not found: install the NVIDIA driver"; exit 1 }
-if (-not (Test-Path .venv)) {
-    Log "creating .venv"
-    py -3.12 -m venv .venv 2>$null
-    if (-not (Test-Path .venv)) { python -m venv .venv }
+if ($UseActivePython) {
+    $py = (Get-Command python).Source
+} else {
+    if (-not (Test-Path .venv)) {
+        Log "creating .venv"
+        py -3.12 -m venv .venv 2>$null
+        if (-not (Test-Path .venv)) { python -m venv .venv }
+    }
+    . .venv\Scripts\Activate.ps1
+    $py = (Resolve-Path .venv\Scripts\python.exe).Path
+    if ((& $py -c "import sys; print(sys.base_prefix)") -match "conda") {
+        Log "warning: .venv uses Anaconda's Python, whose old C++ runtime often stops PyTorch from loading"
+    }
 }
-. .venv\Scripts\Activate.ps1
-$py = (Resolve-Path .venv\Scripts\python.exe).Path
-if ((& $py -c "import sys; print(sys.base_prefix)") -match "conda") {
-    Log "warning: .venv uses Anaconda's Python, whose old C++ runtime often stops PyTorch from loading"
-}
+Log "Python: $py"
 
 & $py -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" 2>$null
-if ($LASTEXITCODE -ne 0) {
+if ($LASTEXITCODE -ne 0 -and -not $UseActivePython) {
     $cuda = [version][regex]::Match($smi, "CUDA Version: (\d+\.\d+)").Groups[1].Value
     $wheel = if ($cuda -ge [version]"12.8") { "cu128" } else { "cu124" }
     Log "installing PyTorch $wheel (about 2.5 GB, a few silent minutes)"
