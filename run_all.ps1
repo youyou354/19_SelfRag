@@ -39,9 +39,16 @@ if ($free -lt 60) { Log ("warning: {0:N0} GB free for the models, about 60 GB ne
 
 $smi = nvidia-smi 2>$null | Out-String
 if (-not $smi) { Log "nvidia-smi not found: install the NVIDIA driver"; exit 1 }
-if (-not (Test-Path .venv)) { Log "creating .venv"; python -m venv .venv }
+if (-not (Test-Path .venv)) {
+    Log "creating .venv"
+    py -3.12 -m venv .venv 2>$null
+    if (-not (Test-Path .venv)) { python -m venv .venv }
+}
 . .venv\Scripts\Activate.ps1
 $py = (Resolve-Path .venv\Scripts\python.exe).Path
+if ((& $py -c "import sys; print(sys.base_prefix)") -match "conda") {
+    Log "warning: .venv uses Anaconda's Python, whose old C++ runtime often stops PyTorch from loading"
+}
 
 & $py -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" 2>$null
 if ($LASTEXITCODE -ne 0) {
@@ -54,7 +61,10 @@ if ($LASTEXITCODE -ne 0) {
 Log "installing packages (a few silent minutes)"
 & $py -m pip install -q -r requirements.txt -r "$pair\requirements.txt"
 $gpu = & $py -c "import torch; print(torch.cuda.get_device_name(0))"
-if ($LASTEXITCODE -ne 0) { Log "PyTorch sees no CUDA GPU: update the NVIDIA driver, then run again"; exit 1 }
+if ($LASTEXITCODE -ne 0) {
+    Log "PyTorch does not load or sees no GPU (error above). Fix: newest VC++ runtime, python.org Python 3.12 (not Anaconda), NVIDIA driver; then delete .venv and run again"
+    exit 1
+}
 Log "GPU: $gpu. Each step writes to $logs; this window only shows when a step starts and ends."
 
 # steps
