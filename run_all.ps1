@@ -39,7 +39,7 @@ if ($free -lt 60) { Log ("warning: {0:N0} GB free for the models, about 60 GB ne
 
 $smi = nvidia-smi 2>$null | Out-String
 if (-not $smi) { Log "nvidia-smi not found: install the NVIDIA driver"; exit 1 }
-if (-not (Test-Path .venv)) { python -m venv .venv }
+if (-not (Test-Path .venv)) { Log "creating .venv"; python -m venv .venv }
 . .venv\Scripts\Activate.ps1
 $py = (Resolve-Path .venv\Scripts\python.exe).Path
 
@@ -47,12 +47,15 @@ $py = (Resolve-Path .venv\Scripts\python.exe).Path
 if ($LASTEXITCODE -ne 0) {
     $cuda = [version][regex]::Match($smi, "CUDA Version: (\d+\.\d+)").Groups[1].Value
     $wheel = if ($cuda -ge [version]"12.8") { "cu128" } else { "cu124" }
+    Log "installing PyTorch $wheel (about 2.5 GB, a few silent minutes)"
     & $py -m pip uninstall -y -q torch 2>$null
     & $py -m pip install -q torch --index-url "https://download.pytorch.org/whl/$wheel"
 }
+Log "installing packages (a few silent minutes)"
 & $py -m pip install -q -r requirements.txt -r "$pair\requirements.txt"
-& $py -c "import torch; print('GPU:', torch.cuda.get_device_name(0))"
+$gpu = & $py -c "import torch; print(torch.cuda.get_device_name(0))"
 if ($LASTEXITCODE -ne 0) { Log "PyTorch sees no CUDA GPU: update the NVIDIA driver, then run again"; exit 1 }
+Log "GPU: $gpu. Each step writes to $logs; this window only shows when a step starts and ends."
 
 # steps
 $method = "Self-RAG IsREL (llama2-7b 4-bit), BM25"
