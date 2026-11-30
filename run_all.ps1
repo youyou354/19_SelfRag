@@ -1,7 +1,7 @@
 # Whole GPU run of pair 19, unattended: setup, reranker, PopQA, ASQA, results pushed after each step.
 # From the testbed root: powershell -ExecutionPolicy Bypass -File pairs\19-self-rag\run_all.ps1
 # Run it again to continue after any stop. Logs in pairs\19-self-rag\logs\
-# -UseActivePython: use the Python of the active environment (e.g. a conda env whose PyTorch already sees the GPU) instead of .venv
+# -UseActivePython: use the active environment (e.g. a new conda env) instead of .venv; a PyTorch already there is left as it is
 
 param([switch]$UseActivePython)
 $ErrorActionPreference = "Continue"
@@ -57,8 +57,10 @@ if ($UseActivePython) {
 }
 Log "Python: $py"
 
+& $py -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('torch') else 1)"
+$hasTorch = $LASTEXITCODE -eq 0
 & $py -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" 2>$null
-if ($LASTEXITCODE -ne 0 -and -not $UseActivePython) {
+if ($LASTEXITCODE -ne 0 -and -not ($UseActivePython -and $hasTorch)) {
     $cuda = [version][regex]::Match($smi, "CUDA Version: (\d+\.\d+)").Groups[1].Value
     $wheel = if ($cuda -ge [version]"12.8") { "cu128" } else { "cu124" }
     Log "installing PyTorch $wheel (about 2.5 GB, a few silent minutes)"
