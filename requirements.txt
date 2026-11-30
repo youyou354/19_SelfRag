@@ -1,0 +1,13 @@
+transformers>=4.56
+accelerate
+bitsandbytes>=0.45
+datasets
+jsonlines
+jupyter
+nltk
+rouge-score
+mauve-text
+faiss-cpu
+sentencepiece
+protobuf
+tqdm

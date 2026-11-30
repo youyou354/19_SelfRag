@@ -5,7 +5,7 @@ Pair 19: Dominika Chojnacka, Youssef El Otmani. Method: `selfrag/selfrag_llama2_
 From the testbed root, on a GPU with PyTorch for CUDA (on Windows, set `PYTHONUTF8=1` first):
 
 ```
-pip install -r requirements.txt && pip install -U transformers accelerate bitsandbytes datasets jsonlines
+pip install -r requirements.txt -r pairs/19-self-rag/requirements.txt
 python pairs/19-self-rag/method.py
 python testbed.py score pairs/19-self-rag/runs --method "Self-RAG IsREL (llama2-7b 4-bit), BM25 top-100" --pair 19-self-rag --against ce
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/reproduce.ipynb
