@@ -1,5 +1,5 @@
 # Whole GPU run of pair 19, unattended: setup, reranker, PopQA, ASQA, results pushed after each step.
-# From the testbed root: powershell -ExecutionPolicy Bypass -File pairs\19-self-rag\run_all.ps1
+# From the testbed root: powershell -NoProfile -ExecutionPolicy Bypass -File pairs\19-self-rag\run_all.ps1
 # Run it again to continue after any stop. Logs in pairs\19-self-rag\logs\
 # -UseActivePython: use the active environment (e.g. a new conda env) instead of .venv; a PyTorch already there is left as it is
 
@@ -43,6 +43,7 @@ $smi = nvidia-smi 2>$null | Out-String
 if (-not $smi) { Log "nvidia-smi not found: install the NVIDIA driver"; exit 1 }
 if ($UseActivePython) {
     $py = (Get-Command python).Source
+    if (Test-Path "$(Split-Path $py)\envs") { Log "$py is conda's base environment: run 'conda activate selfrag' first"; exit 1 }
 } else {
     if (-not (Test-Path .venv)) {
         Log "creating .venv"
