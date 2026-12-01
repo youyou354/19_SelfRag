@@ -19,8 +19,13 @@ function Log($msg) {
 
 function Run($name, $arguments) {
     Log "start   $name"
-    $p = Start-Process $py -ArgumentList $arguments -NoNewWindow -Wait -PassThru `
+    $p = Start-Process $py -ArgumentList $arguments -NoNewWindow -PassThru `
         -RedirectStandardOutput "$logs\$name.out" -RedirectStandardError "$logs\$name.err"
+    $null = $p.Handle
+    while (-not $p.WaitForExit(60000)) {
+        $last = Get-Content "$logs\$name.err" -Tail 1 -ErrorAction SilentlyContinue
+        if ($last) { Write-Host "            $last" }
+    }
     if ($p.ExitCode -eq 0) { Log "done    $name" } else { Log "FAILED  $name (exit $($p.ExitCode)), see $logs\$name.err" }
     git -C $pair add -A 2>&1 | Out-Null
     git -C $pair commit -q -m "GPU run: $name" 2>&1 | Out-Null
@@ -75,15 +80,12 @@ if ($LASTEXITCODE -ne 0) {
     Log "PyTorch does not load or sees no GPU (error above). Fix: newest VC++ runtime, python.org Python 3.12 (not Anaconda), NVIDIA driver; then delete .venv and run again"
     exit 1
 }
-Log "GPU: $gpu. Each step writes to $logs; this window only shows when a step starts and ends."
+Log "GPU: $gpu. Each step writes to $logs; this window shows its latest progress line every minute."
 
 # steps
-$method = "Self-RAG IsREL (llama2-7b 4-bit), BM25"
-$notebook = "-m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1"
-Run "reranker-top20" "$pair\method.py --top-k 20"
-Run "score-top20" "testbed.py score $pair\runs --method `"$method top-20`" --pair 19-self-rag --against ce"
+$notebook = "-m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 --ExecutePreprocessor.startup_timeout=600"
+Run "reranker" "$pair\method.py"
+Run "score" "testbed.py score $pair\runs --method `"Self-RAG IsREL (llama2-7b 4-bit), BM25 top-20`" --pair 19-self-rag --against ce"
 Run "popqa" "$notebook $pair\reproduce.ipynb"
-Run "reranker-top100" "$pair\method.py --top-k 100"
-Run "score-top100" "testbed.py score $pair\runs --method `"$method top-100`" --pair 19-self-rag --against ce"
 Run "asqa" "$notebook $pair\asqa.ipynb"
 Log "all steps finished"
