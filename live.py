@@ -3,12 +3,14 @@ Ask any question: BM25 (or a Wikipedia search) finds 5 passages, the spring cros
 answers step by step. Or rank: the BM25 top 20 (10 on a CPU) reordered by ce and by Self-RAG's [Relevant], side by side. On a CUDA GPU it uses the 4-bit model on 5 passages; on a CPU, llama.cpp and a 4-bit GGUF copy
 (4 GB, downloaded once; pip install llama-cpp-python==0.3.2 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu)
 on 3 passages, about a minute per question. --llama2 adds the Llama2 7B baselines on a GPU with about 10 GB; ChatGPT answers too when
-OPENAI_API_KEY is set and openai is installed. The precomputed tabs work without the server: open demo.html."""
-import argparse, importlib.util, json, os, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
+OPENAI_API_KEY is set and openai is installed. The question box completes what you type with Google's autocomplete (what you
+type is sent to Google, as in a browser's address bar), or offline from the corpus queries and titles (--no-google, or no
+internet). The precomputed tabs work without the server: open demo.html."""
+import argparse, collections, importlib.util, json, os, re, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
 
 if os.name == "nt" and not sys.flags.utf8_mode:  # the testbed reads its files in the system encoding
     sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.argv]))
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 import numpy as np
 from method import HERE, DATASETS, load_model, testbed
 from examples import CPU, GPU, K, LOCAL, SelfRAG, answer, ask_chatgpt, base_prompt, baselines
@@ -37,14 +39,42 @@ def wikipedia(q, n=K):
     return [[p["title"], " ".join(p.get("extract", "").split()[:WORDS])] for p in sorted(pages, key=lambda p: p["index"])]
 
 
+def google(q):
+    """Google's autocomplete for q."""
+    params = urllib.parse.urlencode({"client": "firefox", "hl": "en", "ie": "utf-8", "oe": "utf-8", "q": q})
+    req = urllib.request.Request("https://suggestqueries.google.com/complete/search?" + params, headers={"User-Agent": "ir2-selfrag-demo/1.0"})
+    with urllib.request.urlopen(req, timeout=1.5) as r:
+        return json.loads(r.read().decode("utf-8"))[1]
+
+
+def completer(texts):
+    """Offline autocomplete: how the typed words go on in texts, the most frequent continuations first."""
+    lines = "\n".join(dict.fromkeys(" ".join(t.lower().split()) for t in texts if t.strip()))
+
+    def complete(q, n=8):
+        words = q.lower().split()
+        if not words:
+            return []
+        done, last = (words, "") if q[-1].isspace() else (words[:-1], words[-1])
+        for k in range(min(3, len(done)), -1 if last else 0, -1):
+            ctx = "".join(re.escape(w) + " " for w in done[len(done) - k:])
+            hits = collections.Counter(m.group(1) for m in re.finditer(rf"(?:^| ){ctx}{re.escape(last)}(\S*(?: \S+){{0,5}})", lines, re.M))
+            hits = sorted((h for h in hits if h), key=lambda h: (-hits[h], len(h)))[:n]
+            if hits:
+                return [" ".join(done + [last + h]) for h in hits]
+        return []
+    return complete
+
+
 def main(args):
     import torch
     from rank_bm25 import BM25Okapi
     from sentence_transformers import CrossEncoder
     preprocess = preprocessor()
-    index = {}
+    index, texts = {}, []
     for name in DATASETS:
-        corpus = testbed.load(name)[0]
+        corpus, queries, _ = testbed.load(name)
+        texts += list(queries.values()) + [c["title"] for c in corpus.values()]
         index[name] = {"ids": list(corpus), "docs": [[c["title"], " ".join(c["text"].split()[:WORDS])] for c in corpus.values()],
                        "bm25": BM25Okapi([preprocess(t) for t in testbed.doc_texts(corpus)], k1=1.2, b=0.75)}
     ce = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device=testbed.device())
@@ -108,7 +138,20 @@ def main(args):
     def isrel(q, passages):
         return {"scores": [sr.relevance(q, p) for p in passages]}
 
+    items = HERE / "cache" / "examples" / "items.json"
+    local = completer(texts + ([it["q"] for it in json.load(open(items, encoding="utf-8"))] if items.exists() else []))
+    skip_google = [float("inf") if args.no_google else 0.0]
+
+    def suggest(q, corpus=None):
+        if time.time() > skip_google[0]:
+            try:
+                return {"source": "google", "items": google(q)}
+            except Exception:
+                skip_google[0] = time.time() + 60
+        return {"source": "local", "items": local(q)}
+
     routes = {"/api/ask": ask, "/api/off": off, "/api/cand": cand, "/api/base": base, "/api/rank": rank, "/api/isrel": isrel}
+    lock = threading.Lock()
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
@@ -133,10 +176,14 @@ def main(args):
             super().do_GET()
 
         def do_POST(self):
-            if self.path not in routes:
+            if self.path != "/api/suggest" and self.path not in routes:
                 return self.send_error(404)
             try:
-                self.reply(routes[self.path](**json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/suggest":
+                    return self.reply(suggest(**body))
+                with lock:  # one model call at a time; suggestions do not wait
+                    self.reply(routes[self.path](**body))
             except Exception as e:
                 self.reply({"error": f"{type(e).__name__}: {e}"}, 500)
 
@@ -144,7 +191,7 @@ def main(args):
     print(f"{url}   Self-RAG on {status['device']}   Llama2: {'on' if llama else 'off'}   ChatGPT: {status['chatgpt'] or 'off'}", flush=True)
     if not args.no_browser:
         threading.Timer(1, webbrowser.open, [url]).start()
-    HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
 
 
 if __name__ == "__main__":
@@ -153,4 +200,5 @@ if __name__ == "__main__":
     p.add_argument("--llama2", action="store_true", help="also load Llama2 7B for the baselines (GPU with about 10 GB)")
     p.add_argument("--openai-model", default="gpt-3.5-turbo")
     p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--no-google", action="store_true", help="complete the question box offline, without Google")
     main(p.parse_args())

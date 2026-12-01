@@ -29,9 +29,11 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 #ask button{padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--accent)}
 #ask button.primary{background:var(--accent);color:var(--bg)}
 #ask button:disabled{opacity:.4;cursor:default}
-#sugg{display:flex;flex-wrap:wrap;gap:6px;max-width:780px;margin:10px 14px 0}
-#sugg button{max-width:100%;padding:4px 12px;overflow:hidden;font-size:13px;color:var(--muted);text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid var(--line);border-radius:999px}
-#sugg button:hover{color:var(--ink);border-color:var(--faint)}
+.search{position:relative;max-width:780px}
+#sugg{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:20;list-style:none;margin:0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+#sugg li{padding:7px 20px;overflow:hidden;font-size:15px;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+#sugg li.on,#sugg li:hover{background:var(--hover)}
+#sugg b{font-weight:600}
 #askstatus{min-height:19px;margin:8px 20px 32px;font-size:12.5px;color:var(--faint)}
 #help{margin:-12px 0 32px;padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:14px;font-size:13.5px}
 #help dl{display:grid;grid-template-columns:110px 1fr;gap:6px 18px;margin:0}
@@ -173,13 +175,15 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <button id="help-btn" class="icon" title="What everything means">?</button>
 </header>
 <main>
+  <div class="search">
   <form id="ask">
     <input id="q" placeholder="Ask anything" autocomplete="off">
     <select id="corpus" title="Where the passages come from"><option value="nfcorpus">NFCorpus</option><option value="scifact">SciFact</option><option value="wikipedia">Wikipedia</option></select>
     <button value="answer" class="primary" title="Self-RAG writes an answer">Answer</button>
     <button value="rank" title="BM25, the cross-encoder and Self-RAG rank the passages">Rank</button>
   </form>
-  <div id="sugg" hidden></div>
+  <ol id="sugg" hidden></ol>
+  </div>
   <div id="askstatus"></div>
   <div id="help" hidden>
     <dl id="help-rank">
@@ -679,19 +683,48 @@ const SUGGEST = {
   scifact: ["Vitamin D supplements prevent fractures.", "Obesity raises the risk of type 2 diabetes.", "Aspirin lowers the risk of colorectal cancer."],
   wikipedia: ["Who is the author of Time to Come?", "In what city was John Keating born?", "What is the capital of Bhutan?", "Who directed the film Alien?"]};
 
-function suggestions() {
-  const corpus = $("corpus").value, typed = $("q").value.trim().toLowerCase();
-  if (!typed) return SUGGEST[corpus];
-  const words = typed.split(/\s+/);
-  const pool = [...new Set([...SUGGEST[corpus], ...(D.sets[corpus] ? Object.values(D.sets[corpus].q).map(Q => Q.t) : GEN.filter(E => E.ds === "popqa").map(E => E.q))])];
-  return pool.filter(t => t.toLowerCase() !== typed && words.every(w => t.toLowerCase().includes(w)))
-    .sort((a, b) => (b.toLowerCase().startsWith(typed) - a.toLowerCase().startsWith(typed)) || a.length - b.length).slice(0, 4);
+let sugg = [], hi = -1, typed = "", suggRun = 0, suggTimer;
+
+function drawSugg() {
+  const t = typed.toLowerCase();
+  $("sugg").innerHTML = sugg.map((s, i) => {
+    const head = t && s.toLowerCase().startsWith(t) ? s.slice(0, t.length) : "";
+    return `<li data-i="${i}" class="${i === hi ? "on" : ""}">${esc(head)}<b>${esc(s.slice(head.length))}</b></li>`;
+  }).join("");
+  $("sugg").hidden = !sugg.length;
+}
+
+function closeSugg() {
+  suggRun++; clearTimeout(suggTimer);
+  sugg = []; hi = -1;
+  $("sugg").hidden = true;
 }
 
 function suggest() {
-  const xs = status ? suggestions() : [];
-  $("sugg").innerHTML = xs.map(t => `<button type="button">${esc(t)}</button>`).join("");
-  $("sugg").hidden = !xs.length;
+  typed = $("q").value; hi = -1;
+  if (!status) return closeSugg();
+  if (!typed.trim()) { suggRun++; sugg = SUGGEST[$("corpus").value]; return drawSugg(); }
+  const run = ++suggRun;
+  clearTimeout(suggTimer);
+  suggTimer = setTimeout(async () => {
+    const r = await post("api/suggest", {q: typed, corpus: $("corpus").value}).catch(() => null);
+    if (run !== suggRun || !r) return;
+    sugg = r.items.filter(s => s.trim().toLowerCase() !== typed.trim().toLowerCase()).slice(0, 6);
+    drawSugg();
+  }, 80);
+}
+
+function moveSugg(d) {
+  const n = sugg.length + 1;
+  hi = (hi + 1 + d + n) % n - 1;
+  $("q").value = hi < 0 ? typed : sugg[hi];
+  drawSugg();
+}
+
+function takeSugg(i) {
+  $("q").value = sugg[i];
+  closeSugg();
+  $("q").focus();
 }
 
 async function post(url, body) {
@@ -739,17 +772,20 @@ $("find").onkeydown = e => {
   if (e.key === "Enter" && first) show(ds, first.dataset.q);
   if (e.key === "Escape") browse(false);
 };
-$("q").oninput = $("corpus").onchange = suggest;
+$("q").oninput = suggest;
+$("q").onclick = () => $("sugg").hidden && suggest();
+$("q").onblur = closeSugg;
 $("q").onkeydown = e => {
-  const first = $("sugg").querySelector("button");
-  if (e.key === "Tab" && !e.shiftKey && first) { e.preventDefault(); first.click(); }
+  const open = !$("sugg").hidden;
+  if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); moveSugg(e.key === "ArrowDown" ? 1 : -1); }
+  else if (open && e.key === "Tab" && !e.shiftKey) { e.preventDefault(); takeSugg(Math.max(hi, 0)); }
+  else if (open && e.key === "Escape") { $("q").value = typed; closeSugg(); }
 };
-$("sugg").onclick = e => {
-  const b = e.target.closest("button");
-  if (b) { $("q").value = b.textContent; suggest(); $("q").focus(); }
-};
+$("sugg").onmousedown = e => e.preventDefault();
+$("sugg").onclick = e => { const li = e.target.closest("li"); if (li) takeSugg(+li.dataset.i); };
 $("ask").onsubmit = e => {
   e.preventDefault();
+  closeSugg();
   const q = $("q").value.trim();
   if (q && status) (e.submitter?.value === "rank" ? rank : ask)(q, $("corpus").value).catch(err => $("askstatus").textContent = "Error: " + err.message);
 };
@@ -774,7 +810,6 @@ box.forEach(el => el.disabled = true);
   box.forEach(el => el.disabled = !st);
   $("askstatus").textContent = !st ? "Offline: start live.py to ask your own question."
     : st.device.startsWith("CPU") ? "Self-RAG on CPU · about a minute per answer" : `Self-RAG on ${st.device}`;
-  suggest();
   if (st) $("q").focus();
 });
 </script>
