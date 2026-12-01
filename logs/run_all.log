@@ -22,3 +22,6 @@ Tue 11:52  installing packages (a few silent minutes)
 Tue 11:53  GPU: NVIDIA GeForce RTX 4050 Laptop GPU. Each step writes to C:\Users\Asus\ir2\ir2-testbed\pairs\19-self-rag\logs; this window shows its latest progress line every minute.
 Tue 11:53  start   popqa-100
 Tue 12:27  done    popqa-100
+Tue 12:27  not pushed, results stay in pairs\19-self-rag
+Tue 12:27  start   popqa-200
+Tue 12:59  done    popqa-200
