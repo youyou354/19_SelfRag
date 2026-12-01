@@ -74,10 +74,6 @@ ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 #rel tr.hl{outline-offset:-2px}
 .marks{letter-spacing:3px}
 #gold{color:var(--muted);font-size:14px;margin:-6px 0 14px}
-.answers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.ans{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-.ans h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0;font-size:15px}
-.sub{font-size:12px;color:var(--muted);margin:2px 0 8px}
 .txt{line-height:1.6}
 .ok,.ko{font-size:12px;font-weight:700;border-radius:10px;padding:1px 8px;white-space:nowrap}
 .ok{color:var(--up);background:var(--rel-soft)}.ko{color:var(--down);background:var(--down-soft)}
@@ -98,7 +94,40 @@ h3.step{font-size:16px;margin:28px 0 4px}
 .ptext{display:none;margin:6px 0;font-size:13px;color:var(--muted)}
 .cand.open .ptext{display:block}
 .score{margin-top:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-@media (max-width:900px){body{display:block;height:auto;overflow:auto}aside{max-height:45vh}#cols,.answers{grid-template-columns:1fr}#help dl{grid-template-columns:1fr}}
+#tabs{display:grid;grid-template-columns:1fr 1fr}
+#list li.head{display:block;padding:12px 12px 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);cursor:default;background:none}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;margin-right:5px;color:var(--bg);background:var(--muted)}
+.tag.hero{background:var(--up)}.tag.fail{background:var(--down)}.tag.normal{background:var(--accent)}
+.mid{color:var(--mid);background:var(--mid-soft)}
+table.models,table.ptable{border-collapse:collapse;width:100%;font-size:14px}
+.models td,.ptable td,.ptable th{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.models td.m{width:210px;font-weight:600}
+.models td.m small,.na{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.models td:last-child{width:110px;text-align:right}
+.models tr.grp th{padding:14px 10px 4px;text-align:left;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.models tr.sr{background:var(--panel)}
+#sizes button{font-size:13px;padding:1px 9px;margin-left:8px}
+.explain{max-width:900px}
+.explain p{margin:8px 0}
+code.prompt{display:block;white-space:pre-wrap;font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--code);border-radius:6px;padding:8px 10px}
+.toks{display:grid;grid-template-columns:auto 1fr auto;gap:3px 10px;align-items:center;max-width:520px;font-size:13px}
+.toks code{font:12px ui-monospace,Consolas,monospace}
+.toks i{display:block;height:8px;background:var(--line);border-radius:4px}
+.toks i.key{background:var(--accent)}
+.toks .key{font-weight:700}
+.lab{margin-left:8px;font-size:12px;font-weight:600;color:var(--rel)}
+.forms{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.form{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.form h3{margin:0 0 4px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.form .q{font-size:17px;font-weight:600;margin-bottom:8px}
+.ptable{margin-top:18px}
+.ptable th{text-align:left;font-size:12px;color:var(--muted)}
+.ptable td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ptable td.agree{color:var(--up);font-weight:700}.ptable td.miss{color:var(--down)}
+#sum table{border-collapse:collapse;margin-top:6px}
+#sum td,#sum th{padding:1px 6px 1px 0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#sum th:first-child,#sum td:first-child{text-align:left}
+@media (max-width:900px){body{display:block;height:auto;overflow:auto}aside{max-height:45vh}#cols,.forms{grid-template-columns:1fr}#help dl{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -115,17 +144,28 @@ h3.step{font-size:16px;margin:28px 0 4px}
   </header>
   <div id="help" hidden>
     <dl id="help-gen" hidden>
-      <dt>The task</dt><dd>Answer a question with the help of 5 retrieved passages. Precomputed on a GPU: generation is too slow to run live.</dd>
-      <dt>Llama-2-7B-chat</dt><dd>A normal chat model of the same size, answering from what it memorised.</dd>
-      <dt>+ passages</dt><dd>Standard RAG, the paper's "Ret-Llama2-chat" baseline: the same model with all 5 passages pasted in front of the question, useful or not.</dd>
-      <dt>Self-RAG</dt><dd>Llama-2 7B trained to write reflection tokens between its words. It decides whether to retrieve, writes one answer per passage and critiques each one; the best critique wins.</dd>
-      <dt>Retrieve</dt><dd>[Retrieval] or [No Retrieval]: does the question need passages? Self-RAG retrieves when P([Retrieval]) > 0.2.</dd>
+      <dt>The task</dt><dd>Answer with the help of 5 retrieved passages, on the paper's PopQA and ASQA and on our SciFact and NFCorpus. Precomputed on a GPU: generation is too slow to run live.</dd>
+      <dt>Llama2 7B</dt><dd>The base model Self-RAG starts from, prompted with the official baseline prompt. No retrieval: it answers from memory.</dd>
+      <dt>ChatGPT</dt><dd>OpenAI's model through its API, the same prompts (the paper used gpt-3.5-turbo; the model name is shown).</dd>
+      <dt>+ retrieval</dt><dd>Standard RAG: the same model with all 5 passages pasted before the question, useful or not (the official prompt_no_input_retrieval).</dd>
+      <dt>Llama2-FT 7B</dt><dd>Llama2 fine-tuned on Self-RAG's data without reflection tokens. The authors did not release it.</dd>
+      <dt>Self-RAG</dt><dd>Llama2 7B or 13B trained to write reflection tokens between its words. It decides whether to retrieve, writes one answer per passage and critiques each one; the best critique wins.</dd>
+      <dt>Retrieve</dt><dd>[Retrieval] or [No Retrieval]: does it need passages? Step 1 shows the computation.</dd>
       <dt>IsREL</dt><dd>[Relevant] or [Irrelevant]: is this passage useful for the question? The same token our reranker reads.</dd>
       <dt>IsSUP</dt><dd>[Fully supported], [Partially supported] or [No support / Contradictory]: does the passage back what it just wrote?</dd>
       <dt>IsUSE</dt><dd>[Utility:5] to [Utility:1]: how useful is the whole answer?</dd>
       <dt>0.97 in a token</dt><dd>The probability the model gave the token it wrote; hover a token for the other choices.</dd>
       <dt>Critique score</dt><dd>IsREL + IsSUP + ½ IsUSE + fluency (the mean probability of its words), as in the official code.</dd>
-      <dt>✓ / ✗</dt><dd>The answer contains one of PopQA's gold answers, the paper's metric. NFCorpus questions have none: judge by reading.</dd>
+      <dt>✓ / ✗</dt><dd>PopQA: the answer contains a gold answer (the paper's metric). SciFact: the right verdict, true or false (SciFact's labels). ASQA: how many of the question's readings it answers. NFCorpus has no gold answer: judge by reading.</dd>
+      <dt>Hero, Fail, Normal</dt><dd>Picked automatically for each dataset: Self-RAG right where the baselines are wrong, the reverse, and a case where they agree. NFCorpus: by how often IsREL agrees with the relevance labels.</dd>
+      <dt>ASQA</dt><dd>A long answer written segment by segment: after each segment Self-RAG may ask for passages again. We keep the best segment each time, up to 3 (the paper keeps a beam of 2).</dd>
+    </dl>
+    <dl id="help-exp" hidden>
+      <dt>The question</dt><dd>Our reranker gives Self-RAG each query as its instruction. SciFact queries are claims, PopQA and NFCorpus queries are questions, and Self-RAG was trained on instructions and questions. Does the phrasing change its judgments?</dd>
+      <dt>The test</dt><dd>The same need asked both ways, with the same 5 passages: SciFact claims turned into "Is it true that …?", PopQA questions into the claim with the gold answer, NFCorpus questions into claims written by hand.</dd>
+      <dt>P(Retrieval)</dt><dd>Step 1 of Self-RAG: how much it wants passages for this phrasing.</dd>
+      <dt>IsREL agrees</dt><dd>On how many of the 5 passages P([Relevant]) > 0.5 matches the label: labelled relevant (SciFact, NFCorpus) or contains the gold answer (PopQA).</dd>
+      <dt>Kept passage</dt><dd>Whether the passage behind the answer it kept is a labelled one.</dd>
     </dl>
     <dl id="help-rank">
       <dt>The task</dt><dd>BM25 retrieves candidates; the two rerankers reorder the same BM25 top k. Each column is the top 10 of one system.</dd>
@@ -157,12 +197,16 @@ h3.step{font-size:16px;margin:28px 0 4px}
     <div id="gqid" class="qid"></div>
     <h1 id="gq"></h1>
     <div id="gold"></div>
-    <div id="answers" class="answers"></div>
-    <h3 class="step">Inside Self-RAG, step 1: retrieve or not?</h3>
+    <table id="answers" class="models"></table>
+    <h3 class="step">Inside Self-RAG<span id="sizes"></span>, step 1: retrieve or not?</h3>
     <div id="decide"></div>
-    <h3 class="step">Step 2: one answer per passage, each critiqued by the model itself</h3>
-    <p class="step-sub">Each row: the model read the question and one passage (click to read it), then wrote everything shown, reflection tokens included. The highest critique score is kept.</p>
     <div id="cands"></div>
+  </div>
+  <div id="exp" hidden>
+    <div id="eqid" class="qid"></div>
+    <h1>Question or claim?</h1>
+    <div id="forms" class="forms"></div>
+    <table id="ptable" class="ptable"></table>
   </div>
 </main>
 <script src="demo_data.js"></script>
@@ -181,14 +225,67 @@ const secs = t => t < 1 ? Math.round(t * 1000) + " ms" : t.toFixed(1) + " s";
 const byDelta = S => Object.keys(S.q).sort((a, b) => delta(S.q[b]) - delta(S.q[a]));
 let ds, cur, pinned = null, status = null, liveRun = 0;
 
-const EX = typeof EXAMPLES === "undefined" ? [] : EXAMPLES.filter(E => E.chat && E.selfrag);
+const EXD = typeof EXAMPLES === "undefined" ? {models: {}, items: []} : EXAMPLES;
+const DSN = {popqa: "PopQA", asqa: "ASQA", scifact: "SciFact", nfcorpus: "NFCorpus"};
+const TASK = {popqa: "long-tail factual question · top 5 Contriever passages from Wikipedia",
+  asqa: "ambiguous question, long answer with citations · top 5 GTR passages from Wikipedia",
+  scifact: "claim to verify, true or false · BM25 top 5 abstracts",
+  nfcorpus: "health question · BM25 top 5 abstracts · no gold answer"};
+const GEN = EXD.items.filter(E => E.gen && E.out.selfrag7b);
+const EXP = Object.values(EXD.items.reduce((m, E) => (E.form && E.out.selfrag7b && ((m[E.pair] ||= {})[E.form] = E), m), {}))
+  .filter(p => p.question && p.claim);
 const GROUPS = {ret: ["Retrieval", "No Retrieval", "Continue to Use Evidence"], rel: ["Relevant", "Irrelevant"],
   sup: ["Fully supported", "Partially supported", "No support / Contradictory"], use: [5, 4, 3, 2, 1].map(i => "Utility:" + i)};
 const TONE = {"Relevant": "good", "Irrelevant": "bad", "Fully supported": "good", "Partially supported": "mid",
   "No support / Contradictory": "bad", "Utility:5": "good", "Utility:4": "good", "Utility:3": "mid", "Utility:2": "bad", "Utility:1": "bad"};
 const TOKEN = /\[(Retrieval|No Retrieval|Continue to Use Evidence|Relevant|Irrelevant|Fully supported|Partially supported|No support \/ Contradictory|Utility:\d)\]/;
-const final = E => E.selfrag.p_ret > E.selfrag.threshold ? E.selfrag.cands[E.selfrag.best] : E.selfrag.off;
-const badge = ok => ok == null ? "" : ok ? `<span class="ok">✓ gold answer</span>` : `<span class="ko">✗ wrong</span>`;
+const ROWS = [
+  ["No retrieval", [["Llama2 7B", "llama2", "closed"], ["ChatGPT", "chatgpt", "closed"]]],
+  ["With retrieval: the 5 passages pasted in", [["Llama2 7B + retrieval", "llama2", "rag"], ["Llama2-FT 7B + retrieval"], ["Ret-ChatGPT", "chatgpt", "rag"]]],
+  ["Self-RAG: retrieves on demand, critiques itself", [["Self-RAG 7B", "selfrag7b"], ["Self-RAG 13B", "selfrag13b"]]]];
+const MISSING = {llama2: "not run yet", chatgpt: "not run yet: needs an OpenAI API key", selfrag13b: "not run yet: needs a 10 GB GPU, e.g. Colab"};
+let size = "selfrag7b";
+
+const retrieves = S => S.p_ret > S.threshold;
+const agree = (E, S) => S.steps[0].cands.filter((c, i) => (c.rel > 0.5) === !!E.labels[i]).length;
+const outcome = E => E.ds === "nfcorpus" ? agree(E, E.out.selfrag7b) / 5 : E.out.selfrag7b.final.ok;
+const baseline = E => {
+  const v = ["llama2", "chatgpt"].flatMap(k => E.out[k] ? [E.out[k].closed.ok, E.out[k].rag.ok] : []).filter(x => x != null);
+  return v.length ? v.reduce((a, x) => a + x) / v.length : null;
+};
+const pct = x => Math.round(100 * x) + "%";
+
+function picks(name) {
+  const xs = GEN.filter(E => E.ds === name), mean = xs.reduce((a, E) => a + outcome(E), 0) / xs.length;
+  const gap = E => outcome(E) - (baseline(E) ?? mean);
+  const best = (pool, f) => pool.reduce((a, E) => f(E) > f(a) ? E : a, pool[0]);
+  const hero = best(xs, E => gap(E) + outcome(E) / 10);
+  const fail = best(xs.filter(E => E !== hero), E => -gap(E) - outcome(E) / 10);
+  const normal = best(xs.filter(E => E !== hero && E !== fail), E => outcome(E) / 10 - Math.abs(gap(E)));
+  return {hero, fail, normal};
+}
+const TAGS = {};
+Object.keys(DSN).forEach(n => GEN.some(E => E.ds === n) && Object.entries(picks(n)).forEach(([t, E]) => E && (TAGS[E.id] = t)));
+
+function verdict(E, ok) {
+  if (E.ds !== "asqa") return ok ? "right" : "wrong";
+  return `${Math.round(ok * E.gold.length)} of ${E.gold.length} readings answered`;
+}
+
+function why(E) {
+  if (E.ds === "nfcorpus") return `IsREL agrees with the relevance labels on ${agree(E, E.out.selfrag7b)} of 5 passages`;
+  const b = baseline(E);
+  return `Self-RAG 7B ${verdict(E, E.out.selfrag7b.final.ok)}; the baselines ${b == null ? "not run yet" : pct(b) + " right on average"}`;
+}
+
+function badge(E, ok) {
+  if (ok == null) return "";
+  if (E.ds === "asqa") {
+    const n = E.gold.length, k = Math.round(ok * n);
+    return `<span class="${k === n ? "ok" : k ? "ko mid" : "ko"}">${k}/${n} readings</span>`;
+  }
+  return ok ? `<span class="ok">✓ right</span>` : `<span class="ko">✗ wrong</span>`;
+}
 
 function chips(r) {
   let n = 0;
@@ -203,45 +300,131 @@ function chips(r) {
 }
 
 function genSummary() {
-  const pop = EX.filter(E => E.answers), n = f => pop.filter(E => f(E).ok).length, other = EX.length - pop.length;
-  $("sum").innerHTML = `${pop.length} PopQA questions; answers with a gold answer: Llama-2-chat ${n(E => E.chat.closed)}, + passages ${n(E => E.chat.rag)}, <b>Self-RAG ${n(final)}</b>`
-    + `${other ? `. NFCorpus questions (${other}) have no gold answer` : ""}.<br>✓ ✗ in the list: chat, chat + passages, Self-RAG.`;
+  const counts = Object.keys(DSN).map(n => [n, GEN.filter(E => E.ds === n).length]).filter(x => x[1]);
+  $("sum").innerHTML = `${GEN.length} examples precomputed on a GPU: ${counts.map(([n, k]) => `${DSN[n]} ${k}`).join(", ")}. `
+    + `Hero, fail and normal are picked automatically for each dataset; a showcase, not an evaluation.<br>✓ ✗ in the list: Llama2 7B, Llama2 7B + retrieval, Self-RAG 7B.`;
 }
 
 function genList() {
-  const f = $("find").value.trim().toLowerCase();
-  const marks = E => [E.chat.closed.ok, E.chat.rag.ok, final(E).ok]
-    .map(ok => `<span class="${ok == null ? "zero" : ok ? "up" : "down"}">${ok == null ? "·" : ok ? "✓" : "✗"}</span>`).join("");
-  $("list").innerHTML = EX.filter(E => !f || E.q.toLowerCase().includes(f)).map(E =>
-    `<li data-q="${esc(E.id)}" class="${E.id === cur ? "on" : ""}"><span class="d marks">${marks(E)}</span><span class="t">${esc(E.q)}</span></li>`).join("");
+  const f = $("find").value.trim().toLowerCase(), order = {hero: 0, fail: 1, normal: 2};
+  const mark = ok => `<span class="${ok == null ? "zero" : ok >= 1 ? "up" : ok > 0 ? "mid" : "down"}">${ok == null ? "·" : ok >= 1 ? "✓" : ok > 0 ? "½" : "✗"}</span>`;
+  $("list").innerHTML = Object.keys(DSN).map(n => {
+    const xs = GEN.filter(E => E.ds === n && (!f || E.q.toLowerCase().includes(f)))
+      .sort((a, b) => (order[TAGS[a.id]] ?? 3) - (order[TAGS[b.id]] ?? 3));
+    return xs.length ? `<li class="head">${DSN[n]}</li>` + xs.map(E => `<li data-q="${esc(E.id)}" class="${E.id === cur ? "on" : ""}">`
+      + `<span class="d marks">${[E.out.llama2?.closed.ok, E.out.llama2?.rag.ok, E.out.selfrag7b.final.ok].map(mark).join("")}</span>`
+      + `<span class="t">${TAGS[E.id] ? `<span class="tag ${TAGS[E.id]}">${TAGS[E.id]}</span>` : ""}${esc(E.q)}</span></li>`).join("") : "";
+  }).join("");
 }
 
 function showGen(E) {
-  const S = E.selfrag, C = E.chat, retrieves = S.p_ret > S.threshold, [src, qid] = E.id.split(/:(.*)/);
-  $("gqid").textContent = src === "popqa" ? "PopQA · long-tail question · top 5 Contriever passages from Wikipedia"
-    : `NFCorpus · test query ${qid} · BM25 top 5 abstracts · no gold answer`;
+  $("gqid").innerHTML = `${DSN[E.ds]} · ${TASK[E.ds]}` + (TAGS[E.id] ? `<br><span class="tag ${TAGS[E.id]}">${TAGS[E.id]}</span>${esc(why(E))}` : "");
   $("gq").textContent = E.q;
-  $("gold").textContent = E.answers ? "Gold answers: " + E.answers.slice(0, 5).join(", ") + (E.answers.length > 5 ? ", …" : "") : "";
-  const card = (title, sub, body, ok, d) => `<div class="ans"${d ? ` data-d="${d}"` : ""}><h3><span>${title}</span>${badge(ok)}</h3>`
-    + `<div class="sub">${sub}</div><div class="txt">${body}</div></div>`;
-  $("answers").innerHTML = card("Llama-2-7B-chat", "no retrieval: answers from memory", esc(C.closed.text), C.closed.ok)
-    + card("Llama-2-7B-chat + passages", "standard RAG: all 5 passages pasted in", esc(C.rag.text), C.rag.ok)
-    + card("Self-RAG 7B", retrieves ? `retrieved, kept its answer from passage ${S.best + 1}` : "decided not to retrieve",
-      chips(final(E)), final(E).ok, retrieves ? "c" + S.best : "off");
-  $("decide").innerHTML = `<div class="meter"><i style="width:${100 * S.p_ret}%"></i><b style="left:${100 * S.threshold}%"></b></div>`
-    + `<p>P([Retrieval]) = <b>${S.p_ret.toFixed(2)}</b> ${retrieves ? ">" : "≤"} ${S.threshold}: ${retrieves ? "Self-RAG retrieves the 5 passages." : "Self-RAG answers from memory."}</p>`
-    + `<div class="cand${retrieves ? "" : " best"}" data-d="off"><div class="ptitle">Its answer with <span class="chip">No Retrieval</span> given</div>`
-    + `<div class="txt">${chips(S.off)} ${badge(S.off.ok)}</div></div>`;
-  $("cands").innerHTML = (retrieves ? "" : `<p class="step-sub"><b>Not used here: Self-RAG did not retrieve.</b> Computed anyway, for comparison.</p>`) + S.cands.map((c, i) =>`<div class="cand${retrieves && i === S.best ? " best" : ""}" data-d="c${i}">`
-    + `<div class="ptitle"><span class="pn">${i + 1}</span>${esc(E.passages[i][0])}${i === S.best ? `<span class="chosen">highest score</span>` : ""}</div>`
-    + `<p class="ptext">${esc(E.passages[i][1])}</p><div class="txt">${chips(c)} ${badge(c.ok)}</div>`
-    + `<div class="score">IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ IsUSE ${c.use.toFixed(2)} + fluency ${c.seq.toFixed(2)} = <b>${c.score.toFixed(2)}</b></div></div>`).join("");
+  $("gold").textContent = E.ds === "popqa" ? "Gold answers: " + E.gold.slice(0, 5).join(", ") + (E.gold.length > 5 ? ", …" : "")
+    : E.ds === "asqa" ? `${E.gold.length} readings of the question; gold answers: ` + E.gold.map(g => g.join(" / ")).join("; ")
+    : E.ds === "scifact" ? `Gold verdict: ${E.gold} (SciFact's label)` : "";
+  $("answers").innerHTML = ROWS.map(([group, rows]) => `<tr class="grp"><th colspan="3">${group}</th></tr>` + rows.map(([name, key, kind]) => {
+    const o = key && E.out[key], r = o && (kind ? o[kind] : o.final);
+    const note = !key ? "not released by the authors" : !r ? MISSING[key] : key === "chatgpt" ? EXD.models.chatgpt
+      : kind ? "" : retrieves(o) ? `kept passage ${o.steps.map(s => s.best + 1).join(", then ")}` : "answered from memory";
+    const link = r && !kind && key === size ? ` data-d="${retrieves(o) ? "s0c" + o.steps[0].best : "off"}"` : "";
+    return `<tr class="${kind ? "" : "sr"}"${link}><td class="m">${name}<small>${esc(note)}</small></td>`
+      + `<td class="txt">${r ? (kind ? esc(r.text) || "<i>(empty)</i>" : chips(r)) : ""}</td><td>${r ? badge(E, r.ok) : ""}</td></tr>`;
+  }).join("")).join("");
+  if (!E.out[size]) size = "selfrag7b";
+  const S = E.out[size];
+  $("sizes").innerHTML = E.out.selfrag13b ? ["selfrag7b", "selfrag13b"].map(k => `<button data-size="${k}" class="${k === size ? "on" : ""}">${k.slice(7).toUpperCase()}</button>`).join("") : " 7B";
+  $("decide").innerHTML = stepOne(E, S);
+  $("cands").innerHTML = later(E, S);
+}
+
+function stepOne(E, S) {
+  const r = S.p_ret, on = retrieves(S), f = x => x < 0.001 ? x.toExponential(1) : x.toFixed(3);
+  const top = [...S.top.filter(([t]) => !/^\[(No )?Retrieval\]$/.test(t)), ["[Retrieval]", S.p_yes], ["[No Retrieval]", S.p_no]]
+    .sort((a, b) => b[1] - a[1]).slice(0, 7);
+  const bars = top.map(([t, p]) => {
+    const k = /^\[(No )?Retrieval\]$/.test(t) ? "key" : "";
+    return `<code class="${k}">${esc(JSON.stringify(t).slice(1, -1)) || "␣"}</code><i class="${k}" style="width:${Math.max(1, 100 * p)}%"></i><span class="${k}">${f(p)}</span>`;
+  }).join("");
+  return `<div class="explain"><p>Before writing anything, Self-RAG reads the ${E.ds === "popqa" || E.ds === "nfcorpus" ? "question" : "task"} alone, with no passage:</p>`
+    + `<code class="prompt">### Instruction:\n${esc(E.inst)}\n\n### Response:\n<b>▮</b></code>`
+    + `<p>The first token it would write tells whether it wants passages. Its most likely first tokens, the two retrieval tokens in bold:</p><div class="toks">${bars}</div>`
+    + `<p>Self-RAG keeps only those two: P([Retrieval]) / (P([Retrieval]) + P([No Retrieval])) = ${f(S.p_yes)} / (${f(S.p_yes)} + ${f(S.p_no)}) = <b>${r.toFixed(2)}</b>.</p>`
+    + `<div class="meter"><i style="width:${100 * r}%"></i><b style="left:${100 * S.threshold}%"></b></div>`
+    + `<p>It retrieves when this is above the threshold δ = ${S.threshold} (the black line): the paper's adaptive retrieval. δ trades cost for facts: `
+    + `δ = 0 always retrieves, like standard RAG; δ = 1 never does; the paper uses 0.2. Here ${r.toFixed(2)} ${on ? ">" : "≤"} ${S.threshold}: `
+    + `<b>${on ? "it retrieves the 5 passages, step 2." : "it answers from memory, below; step 2 is shown for comparison only."}</b>`
+    + `${E.ds === "asqa" ? " In a long answer it decides again after each segment, by writing [Retrieval] when it needs passages again." : ""}</p>`
+    + `<div class="cand${on ? "" : " best"}" data-d="off"><div class="ptitle">Its answer from memory, with [No Retrieval] written for it${on ? ": not used" : ": used"}</div>`
+    + `<div class="txt">${chips(S.off)} ${badge(E, S.off.ok)}</div></div></div>`;
+}
+
+function later(E, S) {
+  const long = E.ds === "asqa", on = retrieves(S);
+  return S.steps.map((st, k) => `<h3 class="step">Step ${k + 2}: ${long ? `segment ${k + 1}, one segment` : "one answer"} per passage, each critiqued by the model itself</h3>`
+    + `<p class="step-sub">${k ? "It ended its last segment with [Retrieval]: the same 5 passages again, after what it has written so far."
+      : `Each row: the model read the ${E.ds === "scifact" ? "task" : "question"} and one passage (click to read it), then wrote everything shown, reflection tokens included. The highest critique score is kept.`}`
+    + `${on || k ? "" : " <b>Not used here: Self-RAG did not retrieve.</b>"}</p>`
+    + st.cands.map((c, i) => `<div class="cand${i === st.best && on ? " best" : ""}" data-d="s${k}c${i}"><div class="ptitle"><span class="pn">${i + 1}</span>${esc(E.passages[i][0])}`
+      + (E.labels[i] ? `<span class="lab">${E.ds === "popqa" || E.ds === "asqa" ? "contains a gold answer" : "labelled relevant"}</span>` : "")
+      + (i === st.best ? `<span class="chosen">highest score${c.more ? ", then asks for more" : ""}</span>` : "") + `</div>`
+      + `<p class="ptext">${esc(E.passages[i][1])}</p><div class="txt">${chips(c)} ${badge(E, c.ok)}</div>`
+      + `<div class="score">IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ IsUSE ${c.use.toFixed(2)} + fluency ${c.seq.toFixed(2)} = <b>${c.score.toFixed(2)}</b></div></div>`).join("")).join("");
+}
+
+function expStats(pairs, form) {
+  const xs = pairs.map(p => [p[form], p[form].out.selfrag7b]);
+  return [xs.reduce((a, [, S]) => a + S.p_ret, 0) / xs.length, xs.reduce((a, [E, S]) => a + agree(E, S), 0) / xs.length,
+          xs.filter(([E, S]) => E.labels[S.steps[0].best]).length / xs.length];
+}
+
+function expSummary() {
+  const rows = [["All", EXP], ...Object.keys(DSN).map(n => [DSN[n], EXP.filter(p => p.question.ds === n)]).filter(x => x[1].length)];
+  $("sum").innerHTML = `Self-RAG 7B, the same need asked as a question / as a claim, same passages:`
+    + `<table><tr><th></th><th>P(Retr.)</th><th>IsREL agrees</th><th>kept labelled</th></tr>` + rows.map(([n, ps]) => {
+      const q = expStats(ps, "question"), c = expStats(ps, "claim");
+      return `<tr><td>${n} (${ps.length})</td><td>${q[0].toFixed(2)} / ${c[0].toFixed(2)}</td><td>${q[1].toFixed(1)} / ${c[1].toFixed(1)}</td><td>${pct(q[2])} / ${pct(c[2])}</td></tr>`;
+    }).join("") + `</table>In the list: passages where IsREL agrees with the labels, claim minus question.`;
+}
+
+function expList() {
+  const f = $("find").value.trim().toLowerCase();
+  $("list").innerHTML = Object.keys(DSN).map(n => {
+    const ps = EXP.filter(p => p.question.ds === n && (!f || (p.question.q + " " + p.claim.q).toLowerCase().includes(f)));
+    return ps.length ? `<li class="head">${DSN[n]}</li>` + ps.map(p => {
+      const d = agree(p.claim, p.claim.out.selfrag7b) - agree(p.question, p.question.out.selfrag7b);
+      return `<li data-q="${esc(p.question.pair)}" class="${p.question.pair === cur ? "on" : ""}"><span class="d ${d > 0 ? "up" : d < 0 ? "down" : "zero"}">`
+        + `${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}</span><span class="t">${esc(p.question.q)}</span></li>`;
+    }).join("") : "";
+  }).join("");
+}
+
+function showExp(p) {
+  $("eqid").textContent = `Experiment · ${DSN[p.question.ds]} · the same 5 passages, two phrasings · Self-RAG 7B`;
+  $("forms").innerHTML = [["question", "As a question"], ["claim", "As a claim"]].map(([f, title]) => {
+    const E = p[f], S = E.out.selfrag7b, b = S.steps[0].best;
+    return `<div class="form"><h3>${title}</h3><div class="q">${esc(E.q)}</div>`
+      + `<div class="meter"><i style="width:${100 * S.p_ret}%"></i><b style="left:${100 * S.threshold}%"></b></div>`
+      + `<p>P(Retrieval) <b>${S.p_ret.toFixed(2)}</b>: ${retrieves(S) ? "retrieves" : "answers from memory"}. IsREL agrees with the labels on `
+      + `<b>${agree(E, S)} of 5</b> passages. Its best answer comes from passage ${b + 1}, ${E.labels[b] ? "a labelled one" : "not a labelled one"}.</p>`
+      + `<div class="txt">${chips(S.final)}</div></div>`;
+  }).join("");
+  const lab = p.question.ds === "popqa" ? "contains the answer" : "labelled relevant";
+  const cell = (E, i, k) => {
+    const v = E.out.selfrag7b.steps[0].cands[i][k];
+    return `<td class="n${k === "rel" ? ((v > 0.5) === !!E.labels[i] ? " agree" : " miss") : ""}">${v.toFixed(2)}</td>`;
+  };
+  $("ptable").innerHTML = `<tr><th>#</th><th>Passage</th><th>Label</th><th>P([Relevant])<br>question</th><th><br>claim</th><th>IsSUP<br>question</th><th><br>claim</th></tr>`
+    + p.question.passages.map(([t], i) => `<tr data-d="p${i}"><td class="n">${i + 1}</td><td>${esc(t)}</td><td>${p.question.labels[i] ? `<span class="lab">${lab}</span>` : ""}</td>`
+      + cell(p.question, i, "rel") + cell(p.claim, i, "rel") + cell(p.question, i, "sup") + cell(p.claim, i, "sup") + "</tr>").join("");
 }
 
 function summary() {
   $("tabs").innerHTML = Object.entries(D.sets).map(([k, S]) => `<button data-ds="${k}" class="${k === ds ? "on" : ""}">${S.label}</button>`).join("")
-    + (EX.length ? `<button data-ds="gen" class="${ds === "gen" ? "on" : ""}">Generation</button>` : "");
+    + (GEN.length ? `<button data-ds="gen" class="${ds === "gen" ? "on" : ""}">Generation</button>` : "")
+    + (EXP.length ? `<button data-ds="exp" class="${ds === "exp" ? "on" : ""}">Experiment</button>` : "");
   if (ds === "gen") return genSummary();
+  if (ds === "exp") return expSummary();
   const Qs = Object.values(D.sets[ds].q);
   const mean = s => (Qs.reduce((a, Q) => a + Q.n[s], 0) / Qs.length).toFixed(3);
   const count = c => Qs.filter(Q => sign(delta(Q)) === c).length;
@@ -252,6 +435,7 @@ function summary() {
 function list() {
   if (!ds) return;
   if (ds === "gen") return genList();
+  if (ds === "exp") return expList();
   const S = D.sets[ds], f = $("find").value.trim().toLowerCase();
   $("list").innerHTML = byDelta(S).filter(id => !f || id.toLowerCase() === f || S.q[id].t.toLowerCase().includes(f)).map(id => {
     const x = delta(S.q[id]);
@@ -297,10 +481,12 @@ function show(name, id) {
   if (name !== ds) { ds = name; $("find").value = ""; summary(); }
   cur = id; liveRun++; pinned = null;
   history.replaceState(null, "", "#" + name + "/" + encodeURIComponent(id));
-  const gen = name === "gen";
-  $("rerank").hidden = $("pins").hidden = $("help-rank").hidden = gen;
-  $("gen").hidden = $("help-gen").hidden = !gen;
-  if (gen) showGen(EX.find(E => E.id === id));
+  const mode = name === "gen" || name === "exp" ? name : "rank";
+  $("rerank").hidden = $("pins").hidden = $("help-rank").hidden = mode !== "rank";
+  $("gen").hidden = $("help-gen").hidden = mode !== "gen";
+  $("exp").hidden = $("help-exp").hidden = mode !== "exp";
+  if (mode === "gen") showGen(GEN.find(E => E.id === id));
+  else if (mode === "exp") showExp(EXP.find(p => p.question.pair === id));
   else {
     const S = D.sets[ds], Q = {...S.q[id], docs: S.docs}, x = delta(Q);
     render(Q, `${S.label} · test query ${esc(id)} · Self-RAG vs ce <span class="pill ${sign(x)}">${fmt(x)}</span>`);
@@ -362,15 +548,19 @@ main.onclick = e => {
 };
 $("tabs").onclick = e => {
   const b = e.target.closest("button");
-  if (b) show(b.dataset.ds, b.dataset.ds === "gen" ? EX[0].id : byDelta(D.sets[b.dataset.ds])[0]);
+  if (!b) return;
+  const k = b.dataset.ds;
+  show(k, k === "gen" ? (GEN.find(E => TAGS[E.id] === "hero") || GEN[0]).id : k === "exp" ? EXP[0].question.pair : byDelta(D.sets[k])[0]);
 };
 $("pins").onclick = e => { const b = e.target.closest("button"); if (b) show(b.dataset.ds, b.dataset.q); };
-$("list").onclick = e => { const li = e.target.closest("li"); if (li) show(ds, li.dataset.q); };
+$("sizes").onclick = e => { const b = e.target.closest("button"); if (b) { size = b.dataset.size; showGen(GEN.find(E => E.id === cur)); } };
+$("list").onclick = e => { const li = e.target.closest("li[data-q]"); if (li) show(ds, li.dataset.q); };
 $("side").onclick = () => document.body.classList.toggle("wide");
 $("help-btn").onclick = () => $("help").hidden = !$("help").hidden;
 $("find").oninput = list;
 $("find").onkeydown = e => {
-  if (e.key === "Enter" && $("list").firstChild) show(ds, $("list").firstChild.dataset.q);
+  const first = $("list").querySelector("li[data-q]");
+  if (e.key === "Enter" && first) show(ds, first.dataset.q);
   if (e.key === "Escape") $("find").blur();
 };
 $("live").onsubmit = e => {
@@ -382,7 +572,7 @@ document.onkeydown = e => {
   if (e.target.matches("input, select")) return;
   if (e.key === "/") { e.preventDefault(); $("find").select(); }
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    const items = [...$("list").children], i = items.findIndex(li => li.dataset.q === cur);
+    const items = [...$("list").querySelectorAll("li[data-q]")], i = items.findIndex(li => li.dataset.q === cur);
     const next = items[e.key === "ArrowDown" ? i + 1 : Math.max(i - 1, 0)];
     if (next) { e.preventDefault(); show(ds, next.dataset.q); }
   }
@@ -390,17 +580,18 @@ document.onkeydown = e => {
 
 const [name, ...rest] = location.hash.slice(1).split("/"), id = decodeURIComponent(rest.join("/"));
 $("pins").innerHTML = D.pins.map(([name, id], i) => `<button data-ds="${name}" data-q="${esc(id)}">${["Hero", "Failure"][i] || "Backup " + (i - 1)}</button>`).join("");
-if (name === "gen" && EX.some(E => E.id === id)) show("gen", id);
+if (name === "gen" && GEN.some(E => E.id === id)) show("gen", id);
+else if (name === "exp" && EXP.some(p => p.question.pair === id)) show("exp", id);
 else if (D.sets[name]?.q[id]) show(name, id);
 else if (HAS_DATA) show(...D.pins[0]);
-else if (EX.length) show("gen", EX[0].id);
+else if (GEN.length) show("gen", GEN[0].id);
 else {
   document.body.classList.add("wide");
   $("side").hidden = true;
 }
 (location.protocol === "file:" ? Promise.resolve(null) : fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null)).then(st => {
   status = st;
-  if (!st && !HAS_DATA && !EX.length) return document.body.textContent = "demo_data.js is missing: run python pairs/19-self-rag/demo.py from the testbed root, or start live.py.";
+  if (!st && !HAS_DATA && !GEN.length) return document.body.textContent = "demo_data.js is missing: run python pairs/19-self-rag/demo.py from the testbed root, or start live.py.";
   if (!st) return;
   $("live").hidden = false;
   $("live-off").hidden = true;

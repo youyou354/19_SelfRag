@@ -91,7 +91,7 @@ function Notebook($name, $file, $n) {
 }
 foreach ($n in 100, 200, 300) { Notebook "popqa-$n" reproduce.ipynb $n }
 Notebook "asqa-100" asqa.ipynb 100
-Run "examples" "$pair\examples.py"
+Run "examples" "$pair\examples.py --models llama2 selfrag7b"
 foreach ($n in 200, 300) { Notebook "asqa-$n" asqa.ipynb $n }
 foreach ($n in 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1399) { Notebook "popqa-$n" reproduce.ipynb $n }
 foreach ($n in 400, 500, 600, 700, 800, 900, 948) { Notebook "asqa-$n" asqa.ipynb $n }
