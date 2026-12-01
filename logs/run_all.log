@@ -1,0 +1,11 @@
+Mon 23:01  PyTorch sees no CUDA GPU: update the NVIDIA driver, then run again
+Mon 23:12  Python: C:\Users\Asus\anaconda3\python.exe
+Mon 23:12  installing PyTorch cu128 (about 2.5 GB, a few silent minutes)
+Mon 23:17  installing packages (a few silent minutes)
+Mon 23:19  PyTorch does not load or sees no GPU (error above). Fix: newest VC++ runtime, python.org Python 3.12 (not Anaconda), NVIDIA driver; then delete .venv and run again
+Mon 23:28  Python: C:\Users\Asus\anaconda3\envs\selfrag\python.exe
+Mon 23:28  installing PyTorch cu128 (about 2.5 GB, a few silent minutes)
+Mon 23:31  installing packages (a few silent minutes)
+Mon 23:34  GPU: NVIDIA GeForce RTX 4050 Laptop GPU. Each step writes to pairs\19-self-rag\logs; this window only shows when a step starts and ends.
+Mon 23:34  start   reranker-top20
+Tue 06:59  done    reranker-top20
