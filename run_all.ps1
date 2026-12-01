@@ -89,11 +89,10 @@ function Notebook($name, $file, $n) {
     $env:N = $n
     Run $name "-m IPython --no-banner $file" $pair
 }
-Notebook "popqa-100" reproduce.ipynb 100
-Notebook "popqa-300" reproduce.ipynb 300
+foreach ($n in 100, 200, 300) { Notebook "popqa-$n" reproduce.ipynb $n }
 Notebook "asqa-100" asqa.ipynb 100
 Run "examples" "$pair\examples.py"
-Notebook "asqa-300" asqa.ipynb 300
-Notebook "popqa-all" reproduce.ipynb 1399
-Notebook "asqa-all" asqa.ipynb 948
+foreach ($n in 200, 300) { Notebook "asqa-$n" asqa.ipynb $n }
+foreach ($n in 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1399) { Notebook "popqa-$n" reproduce.ipynb $n }
+foreach ($n in 400, 500, 600, 700, 800, 900, 948) { Notebook "asqa-$n" asqa.ipynb $n }
 Log "all steps finished"
