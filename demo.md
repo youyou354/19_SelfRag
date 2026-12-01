@@ -4,6 +4,8 @@
 
 `python pairs/19-self-rag/live.py` serves the same page at http://localhost:8000 with a box for any new query, ranked on the spot by the three systems (no relevance labels then). Self-RAG needs a CUDA GPU; the model loads in a few minutes and the page shows how long each system took. On Colab, start it in the background from the testbed root and open the port with `google.colab.output.serve_kernel_port_as_window(8000)`.
 
+The **Generation** tab shows what the reflection tokens do when Self-RAG writes. On 20 PopQA questions and 4 NFCorpus health questions, precomputed on a GPU by `examples.py` (generation is too slow to run live), it puts three answers side by side: Llama-2-7b-chat alone, the same model with the 5 passages pasted in (standard RAG, the paper's Ret-Llama2-chat baseline) and Self-RAG. Below, Self-RAG's own steps: P([Retrieval]) against the 0.2 threshold, then one answer per passage with each reflection token and its probability ([Relevant], [Fully supported], [Utility:5]…) and the critique score that picks the answer. ✓ means the answer contains a PopQA gold answer.
+
 - **Hero**:
 - **Failure**:
 - **Wildcard**: the room proposes a query. If it matches a test query (search box, `/`), the labels show who wins; otherwise we type it in the live box and read the three top 10s. Backup:

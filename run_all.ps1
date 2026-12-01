@@ -86,6 +86,7 @@ Log "GPU: $gpu. Each step writes to $logs; this window shows its latest progress
 $notebook = "-m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 --ExecutePreprocessor.startup_timeout=600"
 Run "reranker" "$pair\method.py"
 Run "score" "testbed.py score $pair\runs --method `"Self-RAG IsREL (llama2-7b 4-bit), BM25 top-20`" --pair 19-self-rag --against ce"
+Run "examples" "$pair\examples.py"
 Run "popqa" "$notebook $pair\reproduce.ipynb"
 Run "asqa" "$notebook $pair\asqa.ipynb"
 Log "all steps finished"

@@ -11,7 +11,8 @@ python testbed.py score pairs/19-self-rag/runs --method "Self-RAG IsREL (llama2-
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/reproduce.ipynb
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/asqa.ipynb
 python pairs/19-self-rag/demo.py
+python pairs/19-self-rag/examples.py
 python pairs/19-self-rag/live.py
 ```
 
-`demo.py` writes `demo_data.js` from the cached scores; `demo.html` then shows the test queries offline in a browser. `live.py` serves the same page at http://localhost:8000 and ranks any new query on the spot (Self-RAG needs a CUDA GPU). See `demo.md`.
+`demo.py` writes `demo_data.js` from the cached scores; `demo.html` then shows the test queries offline in a browser. `examples.py` precomputes its Generation tab on a GPU: Llama-2-7b-chat alone and with the passages pasted in, next to Self-RAG with its reflection tokens. `live.py` serves the same page at http://localhost:8000 and ranks any new query on the spot (Self-RAG needs a CUDA GPU). See `demo.md`.
