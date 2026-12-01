@@ -1,21 +1,19 @@
-"""Live demo in demo.html, from the testbed root:
-python pairs/19-self-rag/live.py [--port 8000] [--llama2]      then open http://localhost:8000
-Reranking tab: any new query ranked on the spot by BM25, ce and Self-RAG. Generation tab: any new question answered by
-Self-RAG step by step, on 5 passages from Wikipedia (live search, needs internet) or from SciFact or NFCorpus (BM25).
-Self-RAG needs a CUDA GPU; without one, BM25 and ce still run live. --llama2 also loads Llama2 7B for the baselines
-(about 10 GB of GPU memory in all); ChatGPT answers too when OPENAI_API_KEY is set and openai is installed.
-On Colab, open the port with google.colab.output.serve_kernel_port_as_window(8000)."""
-import argparse, importlib.util, json, os, time, urllib.parse, urllib.request
+"""The demo, from the testbed root: python pairs/19-self-rag/live.py   (opens http://localhost:8000)
+Ask any question: BM25 (or a Wikipedia search) finds 5 passages, the spring cross-encoder scores them, and Self-RAG 7B
+answers step by step. On a CUDA GPU it uses the 4-bit model on 5 passages; on a CPU, llama.cpp and a 4-bit GGUF copy
+(4 GB, downloaded once; pip install llama-cpp-python==0.3.2 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu)
+on 3 passages, about a minute per question. --llama2 adds the Llama2 7B baselines on a GPU with about 10 GB; ChatGPT answers too when
+OPENAI_API_KEY is set and openai is installed. The precomputed tabs work without the server: open demo.html."""
+import argparse, importlib.util, json, os, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
+
+if os.name == "nt" and not sys.flags.utf8_mode:  # the testbed reads its files in the system encoding
+    sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.argv]))
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 import numpy as np
-from method import HERE, DATASETS, load_model, load_scorer, testbed
-from demo import SNIPPET
-from examples import K, LOCAL, WORDS, SelfRAG, answer, ask_chatgpt, base_prompt, baselines
+from method import HERE, DATASETS, load_model, testbed
+from examples import CPU, GPU, K, LOCAL, SelfRAG, answer, ask_chatgpt, base_prompt, baselines
 
-
-def has_gpu():
-    import torch
-    return torch.cuda.is_available()
+WORDS, MAX_NEW = 80, 60
 
 
 def preprocessor():
@@ -47,39 +45,18 @@ def main(args):
     index = {}
     for name in DATASETS:
         corpus = testbed.load(name)[0]
-        texts = testbed.doc_texts(corpus)
-        index[name] = {"ids": list(corpus), "text": dict(zip(corpus, texts)),
-                       "docs": {d: [c["title"], c["text"][:SNIPPET]] for d, c in corpus.items()},
-                       "body": {d: " ".join(c["text"].split()[:WORDS]) for d, c in corpus.items()},
-                       "bm25": BM25Okapi([preprocess(t) for t in texts], k1=1.2, b=0.75)}
+        index[name] = {"ids": list(corpus), "docs": [[c["title"], " ".join(c["text"].split()[:WORDS])] for c in corpus.values()],
+                       "bm25": BM25Okapi([preprocess(t) for t in testbed.doc_texts(corpus)], k1=1.2, b=0.75)}
     ce = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device=testbed.device())
-    gpu = has_gpu()
-    score = load_scorer() if gpu else None
-    sr = SelfRAG(*load_model()) if gpu else None
+    gpu = torch.cuda.is_available()
+    sr, k = SelfRAG(GPU(*load_model()) if gpu else CPU()), K if gpu else 3
     llama = load_model(LOCAL["llama2"]) if gpu and args.llama2 else None
     chat = None
     if os.environ.get("OPENAI_API_KEY") and importlib.util.find_spec("openai"):
         from openai import OpenAI
         chat = OpenAI()
-    status = {"selfrag": gpu, "device": torch.cuda.get_device_name(0) if gpu else "CPU", "llama2": bool(llama),
+    status = {"device": torch.cuda.get_device_name(0) if gpu else "CPU (llama.cpp)", "llama2": bool(llama),
               "chatgpt": args.openai_model if chat else None}
-
-    def bm25_top(dataset, q, k):
-        s = index[dataset]["bm25"].get_scores(preprocess(q))
-        top = np.argsort(-s, kind="stable")[:k]
-        return [index[dataset]["ids"][j] for j in top], s[top]
-
-    def search(dataset, q, k):
-        t = time.time()
-        ids, s = bm25_top(dataset, q, k)
-        t1 = time.time()
-        c = ce.predict([[q, index[dataset]["text"][d]] for d in ids], batch_size=64, show_progress_bar=False)
-        return {"bm25": [[d, float(x)] for d, x in zip(ids, s)], "ce": [float(x) for x in c],
-                "docs": {d: index[dataset]["docs"][d] for d in ids}, "time": [t1 - t, time.time() - t1]}
-
-    def selfrag(dataset, q, docs):
-        t = time.time()
-        return {"scores": score([(q, index[dataset]["text"][d]) for d in docs]), "time": time.time() - t}
 
     def timed(f):
         def run(**kw):
@@ -88,23 +65,25 @@ def main(args):
         return run
 
     @timed
-    def gen_start(q, corpus):
+    def ask(q, corpus):
         if corpus == "wikipedia":
-            passages = wikipedia(q)
+            passages = wikipedia(q)[:k]
         else:
-            passages = [[index[corpus]["docs"][d][0], index[corpus]["body"][d]] for d in bm25_top(corpus, q, K)[0]]
-        return {"passages": passages, "first": sr.first(q)}
+            s = index[corpus]["bm25"].get_scores(preprocess(q))
+            passages = [index[corpus]["docs"][j] for j in np.argsort(-s, kind="stable")[:k]]
+        ce_scores = ce.predict([[q, t + " " + x] for t, x in passages], show_progress_bar=False).tolist() if passages else []
+        return {"passages": passages, "ce": ce_scores, "first": sr.first(q)}
 
     @timed
-    def gen_off(q):
-        return sr.off(q)
+    def off(q):
+        return sr.off(q, MAX_NEW)
 
     @timed
-    def gen_cand(q, passage):
-        return sr.continuations(sr.head(q), [passage], 1)[0]
+    def cand(q, passage):
+        return sr.continuations(sr.head(q), [passage], 1, MAX_NEW)[0]
 
     @timed
-    def gen_base(q, passages):
+    def base(q, passages):
         out = {}
         if llama:
             out["llama2"] = dict(zip(("closed", "rag"), (answer({}, t) for t in baselines(*llama, q, passages))))
@@ -112,9 +91,7 @@ def main(args):
             out["chatgpt"] = {k: answer({}, ask_chatgpt(chat, args.openai_model, p)) for k, p in (("closed", base_prompt(q)), ("rag", base_prompt(q, passages)))}
         return out
 
-    routes = {"/api/search": search}
-    if gpu:
-        routes |= {"/api/selfrag": selfrag, "/api/gen/start": gen_start, "/api/gen/off": gen_off, "/api/gen/cand": gen_cand, "/api/gen/base": gen_base}
+    routes = {"/api/ask": ask, "/api/off": off, "/api/cand": cand, "/api/base": base}
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
@@ -146,14 +123,17 @@ def main(args):
             except Exception as e:
                 self.reply({"error": f"{type(e).__name__}: {e}"}, 500)
 
-    print(f"open http://localhost:{args.port}   Self-RAG: {status['device'] if gpu else 'off, no CUDA GPU'}"
-          f"   Llama2: {'on' if llama else 'off'}   ChatGPT: {status['chatgpt'] or 'off'}", flush=True)
+    url = f"http://localhost:{args.port}"
+    print(f"{url}   Self-RAG on {status['device']}   Llama2: {'on' if llama else 'off'}   ChatGPT: {status['chatgpt'] or 'off'}", flush=True)
+    if not args.no_browser:
+        threading.Timer(1, webbrowser.open, [url]).start()
     HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", type=int, default=8000)
-    p.add_argument("--llama2", action="store_true", help="also load Llama2 7B for the baselines (about 10 GB of GPU memory in all)")
+    p.add_argument("--llama2", action="store_true", help="also load Llama2 7B for the baselines (GPU with about 10 GB)")
     p.add_argument("--openai-model", default="gpt-3.5-turbo")
+    p.add_argument("--no-browser", action="store_true")
     main(p.parse_args())

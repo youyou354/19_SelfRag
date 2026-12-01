@@ -8,11 +8,13 @@ python pairs/19-self-rag/examples.py --models selfrag13b          (GPU with 10 G
 python pairs/19-self-rag/examples.py --models chatgpt             (no GPU: pip install openai, set OPENAI_API_KEY)
 Each model has its cache in cache/examples/: the parts can run on different machines, a rerun continues, and every run
 rebuilds examples_data.js from all the caches."""
-import argparse, gc, json, math, random, re, string, tarfile, urllib.request
+import argparse, gc, json, math, os, random, re, string, tarfile, urllib.request
+import numpy as np
 import torch
 from transformers import StoppingCriteria, StoppingCriteriaList
 from method import HERE, save, ranking, testbed, load_model
 
+GGUF = ("QuantFactory/selfrag_llama2_7b-GGUF", "selfrag_llama2_7b.Q4_K_M.gguf")
 LOCAL = {"llama2": "NousResearch/Llama-2-7b-hf", "selfrag7b": "selfrag/selfrag_llama2_7b", "selfrag13b": "selfrag/selfrag_llama2_13b"}
 POOL = {"popqa": 12, "asqa": 6, "scifact": 12}
 K, THRESHOLD, WORDS, SEGMENTS = 5, 0.2, 150, 3
@@ -188,30 +190,106 @@ def ask_chatgpt(client, model, prompt, max_new=100):
     return r.choices[0].message.content or ""
 
 
-class SelfRAG:
-    """Self-RAG's steps on one model: the retrieval decision, one continuation per passage, the critique of each."""
+class GPU:
+    """Greedy generation with the 4-bit transformers model."""
 
     def __init__(self, tok, model):
         self.tok, self.model = tok, model
-        self.ids = {g: torch.tensor(tok.convert_tokens_to_ids(names), device=model.device) for g, names in GROUPS.items()}
-        self.group_of = {t: g for g, members in self.ids.items() for t in members.tolist()}
-        self.RET, self.NORET, self.CONT = self.ids["ret"].tolist()
+
+    def index(self, ids):
+        return torch.tensor(ids, device=self.model.device)
+
+    def token_ids(self, names):
+        return self.tok.convert_tokens_to_ids(names)
+
+    def decode(self, ids):
+        return self.tok.decode(ids, skip_special_tokens=False)
+
+    @torch.no_grad()
+    def next_probs(self, prompt):
+        return self.model(**self.tok(prompt, return_tensors="pt").to(self.model.device)).logits[0, -1].float().softmax(-1)
+
+    def top(self, p, k):
+        v = p.topk(k)
+        return zip(v.values.tolist(), v.indices.tolist())
+
+    def generate(self, prompts, batch, max_new, stop=None):
+        return generate(self.tok, self.model, prompts, batch, max_new, stop)
+
+
+class CPU(GPU):
+    """The same on a CPU, with llama.cpp and the 4-bit GGUF copy of the model."""
+
+    def __init__(self):
+        import llama_cpp
+        from huggingface_hub import hf_hub_download
+        n = os.cpu_count()
+        self.cpp = llama_cpp
+        self.llm = llama_cpp.Llama(model_path=hf_hub_download(*GGUF), n_ctx=2048, n_threads=n, n_threads_batch=n, verbose=False)
+
+    def index(self, ids):
+        return np.array(ids)
+
+    def token_ids(self, names):
+        return [self.llm.tokenize(n.encode(), add_bos=False, special=True)[0] for n in names]
+
+    def decode(self, ids):
+        return self.llm.detokenize(ids).decode("utf-8", "ignore")
+
+    def probs(self):
+        x = np.ctypeslib.as_array(self.cpp.llama_get_logits_ith(self.llm.ctx, -1), shape=(self.llm.n_vocab(),)).astype(np.float64)
+        x = np.exp(x - x.max())
+        return x / x.sum()
+
+    def next_probs(self, prompt):
+        self.llm.reset()
+        self.llm.eval(self.llm.tokenize(prompt.encode(), special=True))
+        return self.probs()
+
+    def top(self, p, k):
+        return ((float(p[i]), int(i)) for i in np.argsort(-p)[:k])
+
+    def generate(self, prompts, batch, max_new, stop=None):
+        out = []
+        for prompt in prompts:
+            p, ids, probs, stopped = self.next_probs(prompt), [], [], False
+            for _ in range(max_new):
+                t = int(p.argmax())
+                if stop and stop(t, p):
+                    stopped = True
+                    break
+                ids.append(t)
+                probs.append(p)
+                if t == self.llm.token_eos():
+                    break
+                self.llm.eval([t])
+                p = self.probs()
+            out.append((ids, probs, stopped))
+        return out
+
+
+class SelfRAG:
+    """Self-RAG's steps on one model (GPU or CPU): the retrieval decision, one continuation per passage, the critique."""
+
+    def __init__(self, lm):
+        self.lm = lm
+        self.ids = {g: lm.index(lm.token_ids(names)) for g, names in GROUPS.items()}
+        self.group_of = {t: g for g, names in GROUPS.items() for t in lm.token_ids(names)}
+        self.RET, self.NORET, self.CONT = lm.token_ids(GROUPS["ret"])
 
     @staticmethod
     def head(inst):
         return f"### Instruction:\n{inst}\n\n### Response:\n"
 
     def wants_retrieval(self, t, p):
-        return t == self.RET or (t == self.NORET and ((p[self.RET] + p[self.CONT]) / (p[self.RET] + p[self.NORET])).item() > THRESHOLD)
+        return t == self.RET or (t == self.NORET and float((p[self.RET] + p[self.CONT]) / (p[self.RET] + p[self.NORET])) > THRESHOLD)
 
-    @torch.no_grad()
     def first(self, inst):
         """The first token after the instruction alone: P([Retrieval]) against P([No Retrieval]), and the top tokens."""
-        enc = self.tok(self.head(inst), return_tensors="pt").to(self.model.device)
-        p = self.model(**enc).logits[0, -1].float().softmax(-1)
-        top = p.topk(6)
-        return {"p_ret": (p[self.RET] / (p[self.RET] + p[self.NORET])).item(), "p_yes": p[self.RET].item(), "p_no": p[self.NORET].item(),
-                "top": [[self.tok.decode([t]), round(x, 4)] for x, t in zip(top.values.tolist(), top.indices.tolist())], "threshold": THRESHOLD}
+        p = self.lm.next_probs(self.head(inst))
+        yes, no = float(p[self.RET]), float(p[self.NORET])
+        return {"p_ret": yes / (yes + no), "p_yes": yes, "p_no": no, "threshold": THRESHOLD,
+                "top": [[self.lm.decode([t]), round(x, 4)] for x, t in self.lm.top(p, 6)]}
 
     def critique(self, gen, probs):
         """The text with the distribution of each reflection token it writes, and the critique score of run_short_form.py:
@@ -224,18 +302,18 @@ class SelfRAG:
                 tokens.append([g, [round(x, 3) for x in q]])
                 if g in ("rel", "sup", "use"):
                     s[g] = q[0] if g == "rel" else q[0] + 0.5 * q[1] if g == "sup" else sum(w * x for w, x in zip([1, 0.5, 0, -0.5, -1], q))
-        seq = math.exp(sum(math.log(p[t].item() + 1e-12) for t, p in zip(gen, probs)) / max(len(gen), 1))
-        return {"text": self.tok.decode(gen, skip_special_tokens=False).replace("</s>", "").strip(), "tokens": tokens,
+        seq = math.exp(sum(math.log(float(p[t]) + 1e-12) for t, p in zip(gen, probs)) / max(len(gen), 1))
+        return {"text": self.lm.decode(gen).replace("</s>", "").strip(), "tokens": tokens,
                 "seq": seq, **s, "score": seq + s["rel"] + s["sup"] + 0.5 * s["use"]}
 
     def off(self, inst, max_new=100):
         """The answer from memory, with [No Retrieval] written for it."""
-        return self.critique(*generate(self.tok, self.model, [self.head(inst) + "[No Retrieval]"], 1, max_new)[0][:2])
+        return self.critique(*self.lm.generate([self.head(inst) + "[No Retrieval]"], 1, max_new)[0][:2])
 
     def continuations(self, context, passages, batch=3, max_new=100, long=False):
         """One continuation per passage; in a long answer each stops where the model asks for passages again."""
-        res = generate(self.tok, self.model, [context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in passages],
-                       batch, max_new, self.wants_retrieval if long else None)
+        res = self.lm.generate([context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in passages],
+                               batch, max_new, self.wants_retrieval if long else None)
         return [self.critique(g, probs) | {"more": stopped} for g, probs, stopped in res]
 
 
@@ -256,7 +334,7 @@ def run_chatgpt(key, todo, done, args):
 
 
 def run_selfrag(key, todo, done, args):
-    sr = SelfRAG(*load_model(LOCAL[key]))
+    sr = SelfRAG(GPU(*load_model(LOCAL[key])))
     for it in todo:
         long = it["ds"] == "asqa"
         first, off = sr.first(it["inst"]), sr.off(it["inst"], 300 if long else 100)

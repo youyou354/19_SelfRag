@@ -36,9 +36,12 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #help dt{font-weight:700}
 #help dd{margin:0}
 #help p{margin:10px 0 0;color:var(--muted)}
-.liveform{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
-#lq,#gin{flex:1;min-width:260px;font-size:16px}
-#lstatus,#gstatus{flex-basis:100%;font-size:13px;color:var(--muted)}
+#ask{display:flex;gap:8px;margin-bottom:6px}
+#q{flex:1;min-width:0;font-size:18px;padding:10px 14px;border:2px solid var(--accent);border-radius:8px}
+#ask select,#ask button{font-size:15px}
+#ask button{background:var(--accent);color:#fff;border-color:var(--accent);padding:0 22px;font-weight:600}
+#askstatus{font-size:13px;color:var(--muted);min-height:18px;margin-bottom:8px}
+.rk{margin-left:8px;font-size:12px;font-weight:400;color:var(--muted)}
 .pending{color:var(--muted);font-style:italic}
 #qid,.qid{margin-top:16px;color:var(--muted);font-size:14px}
 .pill{font-weight:700}
@@ -68,9 +71,6 @@ ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 .why{padding:8px;background:var(--code);border-radius:6px;color:var(--ink)!important}
 .why code{display:block;white-space:pre-wrap;font:12px/1.35 ui-monospace,Consolas,monospace;margin-bottom:6px}
 .why span{display:block}
-.wait{padding:14px;font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
-.bar{height:6px;background:var(--line);border-radius:3px;margin-bottom:8px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--accent);transition:width .2s}
 .hl{outline:3px solid var(--accent);outline-offset:-1px}
 #rel tr.hl{outline-offset:-2px}
 .marks{letter-spacing:3px}
@@ -139,13 +139,19 @@ code.prompt{display:block;white-space:pre-wrap;font:13px/1.4 ui-monospace,Consol
   <ol id="list"></ol>
 </aside>
 <main>
+  <form id="ask">
+    <input id="q" placeholder="Ask Self-RAG any question, e.g. Does coffee protect the liver?" autocomplete="off">
+    <select id="corpus"><option value="nfcorpus">from NFCorpus (health)</option><option value="scifact">from SciFact (science)</option><option value="wikipedia">from Wikipedia (needs internet)</option></select>
+    <button>Ask</button>
+  </form>
+  <div id="askstatus"></div>
   <header>
-    <button id="side" title="Hide or show the test queries">☰</button><span id="pins"></span>
+    <button id="side" title="Hide or show the list">☰</button><span id="pins"></span>
     <button id="help-btn">What am I looking at?</button>
   </header>
   <div id="help" hidden>
     <dl id="help-gen" hidden>
-      <dt>The task</dt><dd>Answer with the help of 5 retrieved passages, on the paper's PopQA and ASQA and on our SciFact and NFCorpus. Precomputed on a GPU: generation is too slow to run live.</dd>
+      <dt>The task</dt><dd>Answer with the help of 5 retrieved passages. The examples (PopQA, ASQA, SciFact, NFCorpus) are precomputed; your own question, in the box at the top, runs live.</dd>
       <dt>Llama2 7B</dt><dd>The base model Self-RAG starts from, prompted with the official baseline prompt. No retrieval: it answers from memory.</dd>
       <dt>ChatGPT</dt><dd>OpenAI's model through its API, the same prompts (the paper used gpt-3.5-turbo; the model name is shown).</dd>
       <dt>+ retrieval</dt><dd>Standard RAG: the same model with all 5 passages pasted before the question, useful or not (the official prompt_no_input_retrieval).</dd>
@@ -180,28 +186,14 @@ code.prompt{display:block;white-space:pre-wrap;font:13px/1.4 ui-monospace,Consol
       <dt>±0.42 in the list</dt><dd>Self-RAG's nDCG@10 minus ce's on that query: hero candidates on top, failures at the bottom.</dd>
       <dt>BM25 #12</dt><dd>The rank BM25 gave the document before reranking.</dd>
     </dl>
-    <p id="live-off">Live queries: run <code>python pairs/19-self-rag/live.py</code> from the testbed root and open http://localhost:8000. Self-RAG needs a CUDA GPU there; without one, BM25 and ce still run live.</p>
   </div>
   <div id="rerank">
-    <form id="live" class="liveform" hidden>
-      <input id="lq" placeholder="Type any new query, e.g. Does coffee protect the liver?" autocomplete="off">
-      <select id="lds"></select>
-      <select id="lk"><option value="20">BM25 top 20 (as evaluated)</option><option value="10">BM25 top 10 (faster)</option></select>
-      <button>Rank live</button>
-      <span id="lstatus"></span>
-    </form>
     <div id="qid"></div>
     <h1 id="qtext"></h1>
     <div id="rel"></div>
     <div id="cols"></div>
   </div>
   <div id="gen" hidden>
-    <form id="glive" class="liveform" hidden>
-      <input id="gin" placeholder="Ask any question, e.g. Does coffee protect the liver?" autocomplete="off">
-      <select id="gcorpus"><option value="nfcorpus">NFCorpus abstracts (BM25)</option><option value="scifact">SciFact abstracts (BM25)</option><option value="wikipedia">Wikipedia (live search, needs internet)</option></select>
-      <button>Ask live</button>
-      <span id="gstatus"></span>
-    </form>
     <div id="gqid" class="qid"></div>
     <h1 id="gq"></h1>
     <div id="gold"></div>
@@ -222,7 +214,6 @@ code.prompt{display:block;white-space:pre-wrap;font:13px/1.4 ui-monospace,Consol
 <script>
 const HAS_DATA = typeof DATA !== "undefined";
 const D = HAS_DATA ? DATA : {sets: {}, pins: [], top_k: 20, variant: "isrel"};
-const LABELS = {scifact: "SciFact", nfcorpus: "NFCorpus"};
 const TITLES = ["BM25 (the candidates)", "ce, spring cross-encoder", "Self-RAG " + (D.variant === "isrel" ? "IsREL" : D.variant)];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
@@ -326,26 +317,35 @@ function genList() {
   }).join("");
 }
 
-const LIVE_MISSING = {llama2: "not loaded: start live.py with --llama2 (about 10 GB of GPU memory)",
-  chatgpt: "off: set OPENAI_API_KEY before starting live.py", selfrag13b: "not loaded live"};
-const SOURCE = {wikipedia: "top 5 Wikipedia search results, live", scifact: "BM25 top 5 SciFact abstracts", nfcorpus: "BM25 top 5 NFCorpus abstracts"};
+const SOURCE = {wikipedia: "passages from a Wikipedia search", scifact: "SciFact abstracts found by BM25", nfcorpus: "NFCorpus abstracts found by BM25"};
 const writing = `<span class="pending">writing…</span>`;
+
+function liveRows() {
+  const rows = [["Without retrieval", [["Self-RAG 7B, from memory", "selfrag7b", "off"]]], ["Self-RAG", [["Self-RAG 7B", "selfrag7b"]]]];
+  const base = [["llama2", "Llama2 7B"], ["chatgpt", "ChatGPT"]].filter(([k]) => status?.[k]);
+  if (base.length) {
+    rows[0][1].unshift(...base.map(([k, n]) => [n, k, "closed"]));
+    rows.splice(1, 0, ["With retrieval: the passages pasted in", base.map(([k, n]) => [n + " + retrieval", k, "rag"])]);
+  }
+  return rows;
+}
 
 function showGen(E) {
   const live = E.ds === "live";
-  $("gqid").innerHTML = live ? `Live question · ${SOURCE[E.corpus]} · no gold answer: judge by reading` : `${DSN[E.ds]} · ${TASK[E.ds]}`
+  $("gqid").innerHTML = live ? `Your question · ${E.passages.length} ${SOURCE[E.corpus]} · Self-RAG on ${esc(status.device)}` : `${DSN[E.ds]} · ${TASK[E.ds]}`
     + (TAGS[E.id] ? `<br><span class="tag ${TAGS[E.id]}">${TAGS[E.id]}</span>${esc(why(E))}` : "");
   $("gq").textContent = E.q;
   $("gold").textContent = E.ds === "popqa" ? "Gold answers: " + E.gold.slice(0, 5).join(", ") + (E.gold.length > 5 ? ", …" : "")
     : E.ds === "asqa" ? `${E.gold.length} readings of the question; gold answers: ` + E.gold.map(g => g.join(" / ")).join("; ")
     : E.ds === "scifact" ? `Gold verdict: ${E.gold} (SciFact's label)` : "";
-  $("answers").innerHTML = ROWS.map(([group, rows]) => `<tr class="grp"><th colspan="3">${group}</th></tr>` + rows.map(([name, key, kind]) => {
-    const pending = E.pending?.has(key), o = key && !pending && E.out[key], r = o && (kind ? o[kind] : o.final);
-    const note = !key ? "not released by the authors" : pending ? "" : !r ? (live ? LIVE_MISSING : MISSING)[key]
+  $("answers").innerHTML = (live ? liveRows() : ROWS).map(([group, rows]) => `<tr class="grp"><th colspan="3">${group}</th></tr>` + rows.map(([name, key, kind]) => {
+    const o = key && E.out[key], r = o && (kind ? o[kind] : o.final), pending = !r && E.pending?.has(key);
+    const note = !key ? "not released by the authors" : pending || !r ? (pending ? "" : MISSING[key])
       : key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt : kind ? "" : retrieves(o) ? `kept passage ${o.steps.map(s => s.best + 1).join(", then ")}` : "answered from memory";
     const link = r && !kind && key === size ? ` data-d="${retrieves(o) ? "s0c" + o.steps[0].best : "off"}"` : "";
-    return `<tr class="${kind ? "" : "sr"}"${link}><td class="m">${name}<small>${esc(note || "")}</small></td>`
-      + `<td class="txt">${pending ? writing : r ? (kind ? esc(r.text) || "<i>(empty)</i>" : chips(r)) : ""}</td><td>${r ? badge(E, r.ok) : ""}</td></tr>`;
+    const body = pending ? writing : !r ? "" : key.startsWith("selfrag") ? chips(r) : esc(r.text) || "<i>(empty)</i>";
+    return `<tr class="${key?.startsWith("selfrag") ? "sr" : ""}"${link}><td class="m">${name}<small>${esc(note || "")}</small></td>`
+      + `<td class="txt">${body}</td><td>${r ? badge(E, r.ok) : ""}</td></tr>`;
   }).join("")).join("");
   if (!E.out[size]) size = "selfrag7b";
   const S = E.out[size];
@@ -356,8 +356,8 @@ function showGen(E) {
 
 function stepOne(E, S) {
   const r = S.p_ret, on = retrieves(S), f = x => x >= 0.001 ? x.toFixed(3) : x > 0 ? x.toExponential(1) : "0";
-  const top = [...S.top.filter(([t]) => !/^\[(No )?Retrieval\]$/.test(t)), ["[Retrieval]", S.p_yes], ["[No Retrieval]", S.p_no]]
-    .sort((a, b) => b[1] - a[1]).slice(0, 7);
+  const top = [...S.top.filter(([t]) => !/^\[(No )?Retrieval\]$/.test(t)).slice(0, 5), ["[Retrieval]", S.p_yes], ["[No Retrieval]", S.p_no]]
+    .sort((a, b) => b[1] - a[1]);
   const bars = top.map(([t, p]) => {
     const k = /^\[(No )?Retrieval\]$/.test(t) ? "key" : "";
     return `<code class="${k}">${esc(JSON.stringify(t).slice(1, -1)) || "␣"}</code><i class="${k}" style="width:${Math.max(1, 100 * p)}%"></i><span class="${k}">${f(p)}</span>`;
@@ -369,22 +369,31 @@ function stepOne(E, S) {
     + `<div class="meter"><i style="width:${100 * r}%"></i><b style="left:${100 * S.threshold}%"></b></div>`
     + `<p>It retrieves when this is above the threshold δ = ${S.threshold} (the black line): the paper's adaptive retrieval. δ trades cost for facts: `
     + `δ = 0 always retrieves, like standard RAG; δ = 1 never does; the paper uses 0.2. Here ${r.toFixed(2)} ${on ? ">" : "≤"} ${S.threshold}: `
-    + `<b>${on ? "it retrieves the 5 passages, step 2." : "it answers from memory, below; step 2 is shown for comparison only."}</b>`
+    + `<b>${on ? `it retrieves the ${E.passages.length} passages, step 2.` : "it answers from memory, below; step 2 is shown for comparison only."}</b>`
     + `${E.ds === "asqa" ? " In a long answer it decides again after each segment, by writing [Retrieval] when it needs passages again." : ""}</p>`
     + `<div class="cand${on || !S.off ? "" : " best"}" data-d="off"><div class="ptitle">Its answer from memory, with [No Retrieval] written for it${on ? ": not used" : ": used"}</div>`
     + `<div class="txt">${S.off ? chips(S.off) + " " + badge(E, S.off.ok) : writing}</div></div></div>`;
 }
 
+function order(values) {
+  const rank = [];
+  values.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).forEach(([, i], r) => rank[i] = r + 1);
+  return rank;
+}
+
 function later(E, S) {
   const long = E.ds === "asqa", on = retrieves(S), done = S.final != null;
   const label = ["popqa", "asqa"].includes(E.ds) ? "contains a gold answer" : "labelled relevant";
+  const ce = E.ce && order(E.ce), sr = E.ce && done && order(S.steps[0].cands.map(c => c.rel));
   return S.steps.map((st, k) => `<h3 class="step">Step ${k + 2}: ${long ? `segment ${k + 1}, one segment` : "one answer"} per passage, each critiqued by the model itself</h3>`
     + `<p class="step-sub">${k ? "It ended its last segment with [Retrieval]: the same 5 passages again, after what it has written so far."
-      : `Each row: the model read the ${["asqa", "scifact"].includes(E.ds) ? "task" : "question"} and one passage (click to read it), then wrote everything shown, reflection tokens included. The highest critique score is kept.`}`
+      : `Each row: the model read the ${["asqa", "scifact"].includes(E.ds) ? "task" : "question"} and one passage (click to read it), then wrote everything shown, reflection tokens included. The highest critique score is kept.`
+        + (ce ? ` Next to each title, the passage's rank among the ${E.passages.length} for BM25, the spring cross-encoder (ce) and Self-RAG's [Relevant]: our reranker.` : "")}`
     + `${on || k ? "" : " <b>Not used here: Self-RAG did not retrieve.</b>"}</p>`
     + E.passages.map(([title, text], i) => {
       const c = st.cands[i], best = done && i === st.best;
       return `<div class="cand${best && on ? " best" : ""}" data-d="s${k}c${i}"><div class="ptitle"><span class="pn">${i + 1}</span>${esc(title)}`
+        + (ce ? `<span class="rk">BM25 #${i + 1} · ce #${ce[i]} · Self-RAG #${sr ? sr[i] : "…"}</span>` : "")
         + (E.labels[i] ? `<span class="lab">${label}</span>` : "") + (best ? `<span class="chosen">highest score${c.more ? ", then asks for more" : ""}</span>` : "") + `</div>`
         + `<p class="ptext">${esc(text)}</p>` + (c ? `<div class="txt">${chips(c)} ${badge(E, c.ok)}</div>`
         + `<div class="score">IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ IsUSE ${c.use.toFixed(2)} + fluency ${c.seq.toFixed(2)} = <b>${c.score.toFixed(2)}</b></div>`
@@ -392,26 +401,27 @@ function later(E, S) {
     }).join("")).join("");
 }
 
-async function liveGen(q, corpus) {
-  const run = ++liveRun, t0 = performance.now(), say = s => $("gstatus").textContent = s;
-  cur = null; list();
-  history.replaceState(null, "", "#gen");
-  say(corpus === "wikipedia" ? "Searching Wikipedia…" : "BM25…");
-  const r = await post("api/gen/start", {q, corpus});
+async function ask(q, corpus) {
+  const run = ++liveRun, t0 = performance.now(), say = s => $("askstatus").textContent = s;
+  ds = "live"; cur = null; size = "selfrag7b";
+  summary(); list(); setMode("gen");
+  history.replaceState(null, "", "#");
+  say(corpus === "wikipedia" ? "Searching Wikipedia…" : "Finding passages…");
+  const r = await post("api/ask", {q, corpus});
   if (run !== liveRun) return;
   if (!r.passages.length) return say("No passage found: try other words.");
   const S = {...r.first, off: null, steps: [{cands: [], best: null}], final: null};
-  const E = {id: "live", ds: "live", corpus, q, inst: q, passages: r.passages, labels: r.passages.map(() => 0), gold: null,
+  const E = {id: "live", ds: "live", corpus, q, inst: q, passages: r.passages, ce: r.ce, labels: r.passages.map(() => 0), gold: null,
     out: {selfrag7b: S}, pending: new Set(["selfrag7b", ...["llama2", "chatgpt"].filter(k => status[k])])};
   showGen(E);
-  say("Self-RAG: its answer from memory…");
-  S.off = await post("api/gen/off", {q});
+  say("Self-RAG is answering from memory…");
+  S.off = await post("api/off", {q});
   if (run !== liveRun) return;
   showGen(E);
   const cands = S.steps[0].cands;
   for (let i = 0; i < E.passages.length; i++) {
-    say(`Self-RAG: reading passage ${i + 1} of ${E.passages.length}…`);
-    cands[i] = await post("api/gen/cand", {q, passage: E.passages[i]});
+    say(`Self-RAG is reading passage ${i + 1} of ${E.passages.length}…`);
+    cands[i] = await post("api/cand", {q, passage: E.passages[i]});
     if (run !== liveRun) return;
     showGen(E);
   }
@@ -420,13 +430,13 @@ async function liveGen(q, corpus) {
   E.pending.delete("selfrag7b");
   showGen(E);
   if (E.pending.size) {
-    say("Baselines…");
-    Object.assign(E.out, await post("api/gen/base", {q, passages: E.passages}));
+    say("The other models…");
+    Object.assign(E.out, await post("api/base", {q, passages: E.passages}));
     if (run !== liveRun) return;
     E.pending.clear();
     showGen(E);
   }
-  say(`Done in ${secs((performance.now() - t0) / 1000)} on ${status.device}.`);
+  say(`Done in ${secs((performance.now() - t0) / 1000)}.`);
 }
 
 function expStats(pairs, form) {
@@ -482,10 +492,11 @@ function showExp(p) {
 
 function summary() {
   $("tabs").innerHTML = Object.entries(D.sets).map(([k, S]) => `<button data-ds="${k}" class="${k === ds ? "on" : ""}">${S.label}</button>`).join("")
-    + (GEN.length || status?.selfrag ? `<button data-ds="gen" class="${ds === "gen" ? "on" : ""}">Generation</button>` : "")
+    + (GEN.length ? `<button data-ds="gen" class="${ds === "gen" ? "on" : ""}">Generation</button>` : "")
     + (EXP.length ? `<button data-ds="exp" class="${ds === "exp" ? "on" : ""}">Experiment</button>` : "");
   if (ds === "gen") return genSummary();
   if (ds === "exp") return expSummary();
+  if (ds === "live") return $("sum").textContent = "Your question. Pick a tab to go back to the test queries and examples.";
   const Qs = Object.values(D.sets[ds].q);
   const mean = s => (Qs.reduce((a, Q) => a + Q.n[s], 0) / Qs.length).toFixed(3);
   const count = c => Qs.filter(Q => sign(delta(Q)) === c).length;
@@ -495,7 +506,7 @@ function summary() {
 
 function list() {
   if (!ds) return;
-  if (ds === "gen") return genList();
+  if (ds === "gen" || ds === "live") return genList();
   if (ds === "exp") return expList();
   const S = D.sets[ds], f = $("find").value.trim().toLowerCase();
   $("list").innerHTML = byDelta(S).filter(id => !f || id.toLowerCase() === f || S.q[id].t.toLowerCase().includes(f)).map(id => {
@@ -517,7 +528,7 @@ function card(Q, d, s, g) {
 function column(Q, s) {
   const grade = Object.fromEntries(Q.g.map(g => [g[0], g[1]])), docs = Q.r[s];
   return `<h2><span>${TITLES[s]}</span>${Q.n ? `<span class="n">nDCG@10 <b>${Q.n[s].toFixed(2)}</b></span>` : ""}</h2>`
-    + (Array.isArray(docs) ? `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d])).join("")}</ol>` : `<div class="wait">${docs}</div>`);
+    + `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d])).join("")}</ol>`;
 }
 
 function relevant(Q, all) {
@@ -538,17 +549,19 @@ function render(Q, head) {
   $("cols").innerHTML = Q.r.map((_, s) => `<section id="col${s}">${column(Q, s)}</section>`).join("");
 }
 
+function setMode(mode) {
+  $("rerank").hidden = $("pins").hidden = $("help-rank").hidden = mode !== "rank";
+  $("gen").hidden = $("help-gen").hidden = mode !== "gen";
+  $("exp").hidden = $("help-exp").hidden = mode !== "exp";
+  return mode;
+}
+
 function show(name, id) {
   if (name !== ds) { ds = name; $("find").value = ""; summary(); }
   cur = id; liveRun++; pinned = null;
   history.replaceState(null, "", "#" + name + "/" + encodeURIComponent(id));
-  const mode = name === "gen" || name === "exp" ? name : "rank";
-  $("rerank").hidden = $("pins").hidden = $("help-rank").hidden = mode !== "rank";
-  $("gen").hidden = $("help-gen").hidden = mode !== "gen";
-  $("exp").hidden = $("help-exp").hidden = mode !== "exp";
-  const E = mode === "gen" && GEN.find(E => E.id === id);
-  if (E) showGen(E);
-  else if (mode === "gen") ["gqid", "gq", "gold", "answers", "decide", "cands"].forEach(k => $(k).innerHTML = k === "gq" ? "Ask a question above" : "");
+  const mode = setMode(name === "gen" || name === "exp" ? name : "rank");
+  if (mode === "gen") showGen(GEN.find(E => E.id === id));
   else if (mode === "exp") showExp(EXP.find(p => p.question.pair === id));
   else {
     const S = D.sets[ds], Q = {...S.q[id], docs: S.docs}, x = delta(Q);
@@ -562,36 +575,6 @@ async function post(url, body) {
   const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || url + ": " + r.status);
   return r.json();
-}
-
-async function live(q, name, k) {
-  const run = ++liveRun;
-  cur = null; list();
-  history.replaceState(null, "", "#live");
-  $("lstatus").textContent = "BM25 and ce…";
-  const r = await post("api/search", {dataset: name, q, k});
-  if (run !== liveRun) return;
-  const bm = r.bm25.map(x => x[0]);
-  const s = Object.fromEntries(r.bm25.map(([d, b], i) => [d, [i + 1, b, r.ce[i]]]));
-  const Q = {t: q, n: null, g: [], s, docs: r.docs, r: [bm.slice(0, 10), [...bm].sort((a, b) => s[b][2] - s[a][2]).slice(0, 10), ""]};
-  let took = 0;
-  const head = () => `Live query · ${LABELS[name]} · BM25 top ${bm.length} · no relevance labels: judge by reading`;
-  const times = () => `BM25 ${secs(r.time[0])}, ce ${secs(r.time[1])}` + (took ? `, Self-RAG ${secs(took)} on ${status.device}` : "");
-  if (!status.selfrag) Q.r[2] = "Self-RAG needs a CUDA GPU: run live.py on the GPU laptop or on Colab.";
-  render(Q, head());
-  $("lstatus").textContent = times();
-  if (!status.selfrag) return;
-  for (let i = 0; i < bm.length; i += 8) {
-    Q.r[2] = `<div class="bar"><i style="width:${100 * i / bm.length}%"></i></div>Self-RAG is reading document ${i + 1} to ${Math.min(i + 8, bm.length)} of ${bm.length}…`;
-    $("col2").innerHTML = column(Q, 2);
-    const out = await post("api/selfrag", {dataset: name, q, docs: bm.slice(i, i + 8)});
-    if (run !== liveRun) return;
-    out.scores.forEach(([rel, sup], j) => s[bm[i + j]].push(1 / (1 + Math.exp(-rel)), sup, rel));
-    took += out.time;
-  }
-  Q.r[2] = [...bm].sort((a, b) => s[b][5] - s[a][5]).slice(0, 10);
-  $("col2").innerHTML = column(Q, 2);
-  $("lstatus").textContent = times();
 }
 
 function mark(h) {
@@ -616,7 +599,7 @@ $("tabs").onclick = e => {
   show(k, k === "gen" ? (GEN.find(E => TAGS[E.id] === "hero") || GEN[0])?.id || "" : k === "exp" ? EXP[0].question.pair : byDelta(D.sets[k])[0]);
 };
 $("pins").onclick = e => { const b = e.target.closest("button"); if (b) show(b.dataset.ds, b.dataset.q); };
-$("sizes").onclick = e => { const b = e.target.closest("button"); if (b) { size = b.dataset.size; showGen(GEN.find(E => E.id === cur)); } };
+$("sizes").onclick = e => { const b = e.target.closest("button"); if (b && cur) { size = b.dataset.size; showGen(GEN.find(E => E.id === cur)); } };
 $("list").onclick = e => { const li = e.target.closest("li[data-q]"); if (li) show(ds, li.dataset.q); };
 $("side").onclick = () => document.body.classList.toggle("wide");
 $("help-btn").onclick = () => $("help").hidden = !$("help").hidden;
@@ -626,15 +609,10 @@ $("find").onkeydown = e => {
   if (e.key === "Enter" && first) show(ds, first.dataset.q);
   if (e.key === "Escape") $("find").blur();
 };
-$("glive").onsubmit = e => {
+$("ask").onsubmit = e => {
   e.preventDefault();
-  const q = $("gin").value.trim();
-  if (q) liveGen(q, $("gcorpus").value).catch(err => $("gstatus").textContent = "Error: " + err.message);
-};
-$("live").onsubmit = e => {
-  e.preventDefault();
-  const q = $("lq").value.trim();
-  if (q) live(q, $("lds").value, +$("lk").value).catch(err => $("lstatus").textContent = "error: " + err.message);
+  const q = $("q").value.trim();
+  if (q && status) ask(q, $("corpus").value).catch(err => $("askstatus").textContent = "Error: " + err.message);
 };
 document.onkeydown = e => {
   if (e.target.matches("input, select")) return;
@@ -653,27 +631,13 @@ else if (name === "exp" && EXP.some(p => p.question.pair === id)) show("exp", id
 else if (D.sets[name]?.q[id]) show(name, id);
 else if (HAS_DATA) show(...D.pins[0]);
 else if (GEN.length) show("gen", GEN[0].id);
-else {
-  document.body.classList.add("wide");
-  $("side").hidden = true;
-}
+else setMode("none");
 (location.protocol === "file:" ? Promise.resolve(null) : fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null)).then(st => {
   status = st;
-  if (!st && !HAS_DATA && !GEN.length) return document.body.textContent = "demo_data.js is missing: run python pairs/19-self-rag/demo.py from the testbed root, or start live.py.";
-  if (!st) return;
-  $("live").hidden = false;
-  $("live-off").hidden = true;
-  $("lds").innerHTML = Object.entries(LABELS).map(([k, l]) => `<option value="${k}"${k === ds ? " selected" : ""}>${l} corpus</option>`).join("");
-  $("lstatus").textContent = st.selfrag ? `Self-RAG on ${st.device}` : "Self-RAG off: no CUDA GPU here, BM25 and ce only";
-  $("glive").hidden = !st.selfrag;
-  $("gstatus").textContent = `Self-RAG 7B on ${st.device}${st.llama2 ? ", Llama2 7B too" : ""}${st.chatgpt ? ", ChatGPT " + st.chatgpt : ""}. Answers appear step by step.`;
-  if (ds) summary();
-  if (HAS_DATA || GEN.length) return;
-  if (!st.selfrag) return $("lq").focus();
-  document.body.classList.remove("wide");
-  $("side").hidden = false;
-  show("gen", "");
-  $("gin").focus();
+  $("q").disabled = $("ask").querySelector("button").disabled = !st;
+  $("askstatus").textContent = st ? `Self-RAG 7B on ${st.device}: the answer builds up step by step${st.device.startsWith("CPU") ? ", about a minute on this CPU" : ""}.`
+    : "To ask your own question, start the demo with: python pairs/19-self-rag/live.py";
+  if (st) $("q").focus();
 });
 </script>
 </body>

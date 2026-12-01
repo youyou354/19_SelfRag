@@ -4,7 +4,7 @@ python pairs/19-self-rag/method.py --show scifact <query id>"""
 import argparse, functools, json, math, sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).absolute().parent
 sys.path.insert(0, str(HERE.parents[1]))
 import testbed
 
