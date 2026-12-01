@@ -11,6 +11,7 @@ python testbed.py score pairs/19-self-rag/runs --method "Self-RAG IsREL (llama2-
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/reproduce.ipynb
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/asqa.ipynb
 python pairs/19-self-rag/demo.py
+python pairs/19-self-rag/live.py
 ```
 
-`demo.py` writes `demo_data.js` from the cached scores; `demo.html` then shows the live demo offline in a browser (see `demo.md`).
+`demo.py` writes `demo_data.js` from the cached scores; `demo.html` then shows the test queries offline in a browser. `live.py` serves the same page at http://localhost:8000 and ranks any new query on the spot (Self-RAG needs a CUDA GPU). See `demo.md`.
