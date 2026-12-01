@@ -29,6 +29,9 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 #ask button{padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--accent)}
 #ask button.primary{background:var(--accent);color:var(--bg)}
 #ask button:disabled{opacity:.4;cursor:default}
+#sugg{display:flex;flex-wrap:wrap;gap:6px;max-width:780px;margin:10px 14px 0}
+#sugg button{max-width:100%;padding:4px 12px;overflow:hidden;font-size:13px;color:var(--muted);text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid var(--line);border-radius:999px}
+#sugg button:hover{color:var(--ink);border-color:var(--faint)}
 #askstatus{min-height:19px;margin:8px 20px 32px;font-size:12.5px;color:var(--faint)}
 #help{margin:-12px 0 32px;padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:14px;font-size:13.5px}
 #help dl{display:grid;grid-template-columns:110px 1fr;gap:6px 18px;margin:0}
@@ -42,6 +45,9 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 #where{flex:1;margin-left:8px}
 #pins{display:flex;gap:14px}
 #pins button{color:var(--accent)}
+#pins button.on,#where button.on{color:var(--ink);font-weight:600}
+#where button{margin-right:14px;color:var(--muted)}
+#where button:hover{color:var(--ink)}
 #browse{position:absolute;top:calc(100% + 6px);left:0;z-index:10;display:flex;flex-direction:column;width:min(560px,100%);max-height:62vh;padding:10px 6px 6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.14)}
 #find{margin:0 6px 4px;padding:7px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;outline:0}
 #find:focus{border-color:var(--accent)}
@@ -157,7 +163,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .stat .meter{width:110px;margin:0}
 .form .txt{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 #empty p{color:var(--muted)}
-@media (max-width:900px){header{gap:14px;padding:0 16px}main{padding:20px 16px 60px}#ask{flex-wrap:wrap;border-radius:16px}#cols,.forms{grid-template-columns:1fr}.model{grid-template-columns:1fr;gap:4px}.model>:last-child{text-align:left}#help dl{grid-template-columns:1fr}#where{display:none}}
+@media (max-width:900px){header{gap:14px;padding:0 16px}main{padding:20px 16px 60px}#ask{flex-wrap:wrap;border-radius:16px}#cols,.forms{grid-template-columns:1fr}.model{grid-template-columns:1fr;gap:4px}.model>:last-child{text-align:left}#help dl{grid-template-columns:1fr}#nav{flex-wrap:wrap}#where{order:5;flex-basis:100%;margin:6px 0 0}}
 </style>
 </head>
 <body>
@@ -173,6 +179,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
     <button value="answer" class="primary" title="Self-RAG writes an answer">Answer</button>
     <button value="rank" title="BM25, the cross-encoder and Self-RAG rank the passages">Rank</button>
   </form>
+  <div id="sugg" hidden></div>
   <div id="askstatus"></div>
   <div id="help" hidden>
     <dl id="help-rank">
@@ -288,8 +295,43 @@ function picks(name) {
   const normal = best(xs.filter(E => E !== hero && E !== fail), E => outcome(E) / 10 - Math.abs(gap(E)));
   return {hero, fail, normal};
 }
-const TAGS = {};
-Object.keys(DSN).forEach(n => GEN.some(E => E.ds === n) && Object.entries(picks(n)).forEach(([t, E]) => E && (TAGS[E.id] = t)));
+const PICKS = {}, TAGS = {};
+Object.keys(DSN).forEach(n => GEN.some(E => E.ds === n) && Object.entries(PICKS[n] = picks(n)).forEach(([t, E]) => E && (TAGS[E.id] = t)));
+
+const expGain = p => {
+  const sq = p.question.out.selfrag7b, sc = p.claim.out.selfrag7b;
+  return agree(p.claim, sc) - agree(p.question, sq) + (sq.final.ok != null && sc.final.ok != null ? 2 * (sc.final.ok - sq.final.ok) : 0);
+};
+const expMove = p => Math.abs(p.claim.out.selfrag7b.p_ret - p.question.out.selfrag7b.p_ret) / 10;
+const EPICKS = {};
+Object.keys(DSN).forEach(n => {
+  const ps = EXP.filter(p => p.question.ds === n), best = (pool, f) => pool.reduce((a, p) => f(p) > f(a) ? p : a, pool[0]);
+  if (!ps.length) return;
+  const hero = best(ps, p => expGain(p) + expMove(p));
+  EPICKS[n] = {hero, fail: best(ps.filter(p => p !== hero), p => -expGain(p) + expMove(p))};
+});
+
+function pinsFor(k, id) {
+  if (k === "gen") {
+    const P = PICKS[GEN.find(E => E.id === id)?.ds || GEN[0]?.ds];
+    return P ? [["Hero", P.hero], ["Failure", P.fail], ["Normal", P.normal]].filter(x => x[1]).map(([l, E]) => [l, E.id, why(E)]) : [];
+  }
+  if (k === "exp") {
+    const P = EPICKS[EXP.find(p => p.question.pair === id)?.question.ds || EXP[0]?.question.ds];
+    return P ? [["Hero", P.hero, "The claim helps Self-RAG most"], ["Failure", P.fail, "The claim hurts Self-RAG most"]].filter(x => x[1]).map(([l, p, t]) => [l, p.question.pair, t]) : [];
+  }
+  const S = D.sets[k];
+  if (!S) return [];
+  const ids = byDelta(S), mine = D.pins.filter(([n, q]) => n === k && S.q[q]).map(p => p[1]);
+  const hero = mine.find(q => delta(S.q[q]) > 0) ?? ids[0], fail = mine.find(q => delta(S.q[q]) < 0) ?? ids.at(-1);
+  return [["Hero", hero, "Biggest gain over the cross-encoder"], ["Failure", fail, "Biggest loss to the cross-encoder"],
+    ...mine.filter(q => q !== hero && q !== fail).map((q, i) => ["Backup " + (i + 1), q])];
+}
+
+function datasets(current) {
+  return Object.keys(DSN).filter(n => (ds === "gen" ? PICKS : EPICKS)[n])
+    .map(n => `<button data-set="${n}" class="${n === current ? "on" : ""}" title="${ds === "gen" ? TASK[n] : ""}">${DSN[n]}</button>`).join("");
+}
 
 function why(E) {
   if (E.ds === "nfcorpus") return `IsREL agrees with the labels on ${agree(E, E.out.selfrag7b)} of 5 passages`;
@@ -359,8 +401,11 @@ function step(d) {
 
 function nav(where, browsable) {
   $("where").innerHTML = where;
-  ["prev", "count", "next"].forEach(k => $(k).hidden = !browsable);
-  if (browsable) $("count").textContent = `${seq().indexOf(cur) + 1} / ${seq().length}`;
+  ["prev", "count", "next", "pins"].forEach(k => $(k).hidden = !browsable);
+  if (browsable) {
+    $("count").textContent = `${seq().indexOf(cur) + 1} / ${seq().length}`;
+    $("pins").innerHTML = pinsFor(ds, cur).map(([label, id, tip]) => `<button data-q="${esc(id)}" class="${id === cur ? "on" : ""}" title="${esc(tip || "")}">${label}</button>`).join("");
+  }
   browse(false);
 }
 
@@ -376,7 +421,7 @@ function liveRows() {
 function showGen(E) {
   const live = E.ds === "live", missing = [];
   if (live) nav(`Your question · ${E.passages.length} ${SOURCE[E.corpus]}`, false);
-  else nav(`<span title="${TASK[E.ds]}">${DSN[E.ds]}</span>` + (TAGS[E.id] ? ` &nbsp;<span class="tag ${TAGS[E.id]}" title="${esc(why(E))}">${TAGS[E.id]}</span>` : ""), true);
+  else nav(datasets(E.ds), true);
   $("gq").textContent = E.q;
   $("gold").textContent = E.ds === "popqa" ? "Gold: " + E.gold.slice(0, 4).join(", ") + (E.gold.length > 4 ? ", …" : "")
     : E.ds === "asqa" ? "Gold: " + E.gold.map(g => g[0]).join("; ") : E.ds === "scifact" ? `Gold: ${E.gold}` : "";
@@ -534,7 +579,7 @@ function expAll() {
 
 function showExp(p) {
   const popqa = p.question.ds === "popqa";
-  nav(DSN[p.question.ds], true);
+  nav(datasets(p.question.ds), true);
   $("eh").textContent = popqa ? "Question or statement?" : "Question or claim?";
   $("forms").innerHTML = [["question", "Question"], ["claim", popqa ? "Statement" : "Claim"]].map(([f, title]) => {
     const E = p[f], S = E.out.selfrag7b, b = S.steps[0].best;
@@ -603,7 +648,6 @@ function render(Q) {
 
 function setMode(mode) {
   $("rerank").hidden = $("help-rank").hidden = mode !== "rank";
-  $("pins").hidden = mode !== "rank";
   $("gen").hidden = $("help-gen").hidden = mode !== "gen";
   $("exp").hidden = $("help-exp").hidden = mode !== "exp";
   $("empty").hidden = mode !== "empty";
@@ -628,6 +672,26 @@ function show(name, id) {
     render(Q);
     nav(`query ${esc(id)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder`, true);
   }
+}
+
+const SUGGEST = {
+  nfcorpus: ["Does coffee protect the liver?", "Is red meat linked to cancer?", "Do vegetarians get enough protein?", "Can turmeric reduce inflammation?"],
+  scifact: ["Vitamin D supplements prevent fractures.", "Obesity raises the risk of type 2 diabetes.", "Aspirin lowers the risk of colorectal cancer."],
+  wikipedia: ["Who is the author of Time to Come?", "In what city was John Keating born?", "What is the capital of Bhutan?", "Who directed the film Alien?"]};
+
+function suggestions() {
+  const corpus = $("corpus").value, typed = $("q").value.trim().toLowerCase();
+  if (!typed) return SUGGEST[corpus];
+  const words = typed.split(/\s+/);
+  const pool = [...new Set([...SUGGEST[corpus], ...(D.sets[corpus] ? Object.values(D.sets[corpus].q).map(Q => Q.t) : GEN.filter(E => E.ds === "popqa").map(E => E.q))])];
+  return pool.filter(t => t.toLowerCase() !== typed && words.every(w => t.toLowerCase().includes(w)))
+    .sort((a, b) => (b.toLowerCase().startsWith(typed) - a.toLowerCase().startsWith(typed)) || a.length - b.length).slice(0, 4);
+}
+
+function suggest() {
+  const xs = status ? suggestions() : [];
+  $("sugg").innerHTML = xs.map(t => `<button type="button">${esc(t)}</button>`).join("");
+  $("sugg").hidden = !xs.length;
 }
 
 async function post(url, body) {
@@ -656,9 +720,13 @@ $("tabs").onclick = e => {
   const b = e.target.closest("button");
   if (!b) return;
   const k = b.dataset.ds;
-  show(k, k === "gen" ? (GEN.find(E => TAGS[E.id] === "hero") || GEN[0])?.id || "" : k === "exp" ? EXP[0]?.question.pair || "" : byDelta(D.sets[k])[0]);
+  show(k, pinsFor(k, null)[0]?.[1] || "");
 };
-$("pins").onclick = e => { const b = e.target.closest("button"); if (b) show(b.dataset.ds, b.dataset.q); };
+$("pins").onclick = e => { const b = e.target.closest("button"); if (b) show(ds, b.dataset.q); };
+$("where").onclick = e => {
+  const b = e.target.closest("button[data-set]");
+  if (b) show(ds, ds === "gen" ? PICKS[b.dataset.set].hero.id : EPICKS[b.dataset.set].hero.question.pair);
+};
 $("sizes").onclick = e => { const b = e.target.closest("button"); if (b && cur) { size = b.dataset.size; showGen(GEN.find(E => E.id === cur)); } };
 $("list").onclick = e => { const li = e.target.closest("li[data-q]"); if (li) show(ds, li.dataset.q); };
 $("prev").onclick = () => step(-1);
@@ -670,6 +738,15 @@ $("find").onkeydown = e => {
   const first = $("list").querySelector("li[data-q]");
   if (e.key === "Enter" && first) show(ds, first.dataset.q);
   if (e.key === "Escape") browse(false);
+};
+$("q").oninput = $("corpus").onchange = suggest;
+$("q").onkeydown = e => {
+  const first = $("sugg").querySelector("button");
+  if (e.key === "Tab" && !e.shiftKey && first) { e.preventDefault(); first.click(); }
+};
+$("sugg").onclick = e => {
+  const b = e.target.closest("button");
+  if (b) { $("q").value = b.textContent; suggest(); $("q").focus(); }
 };
 $("ask").onsubmit = e => {
   e.preventDefault();
@@ -684,7 +761,6 @@ document.onkeydown = e => {
 };
 
 const [name, ...rest] = location.hash.slice(1).split("/"), id = decodeURIComponent(rest.join("/"));
-$("pins").innerHTML = D.pins.map(([name, id], i) => `<button data-ds="${name}" data-q="${esc(id)}">${["Hero", "Failure"][i] || "Backup " + (i - 1)}</button>`).join("");
 if (name === "gen" && GEN.some(E => E.id === id)) show("gen", id);
 else if (name === "exp" && EXP.some(p => p.question.pair === id)) show("exp", id);
 else if (D.sets[name]?.q[id]) show(name, id);
@@ -698,6 +774,7 @@ box.forEach(el => el.disabled = true);
   box.forEach(el => el.disabled = !st);
   $("askstatus").textContent = !st ? "Offline: start live.py to ask your own question."
     : st.device.startsWith("CPU") ? "Self-RAG on CPU · about a minute per answer" : `Self-RAG on ${st.device}`;
+  suggest();
   if (st) $("q").focus();
 });
 </script>
