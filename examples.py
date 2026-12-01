@@ -1,7 +1,8 @@
 """Generation examples for the demo, precomputed. The models of the paper's table answer the same questions on PopQA,
 ASQA, SciFact and NFCorpus: Llama2 7B and ChatGPT without and with the 5 passages pasted in (the official baseline
 prompts), and Self-RAG 7B and 13B, whose reflection tokens are kept with their probabilities. The experiment asks
-Self-RAG 7B the same thing as a question and as a claim. demo.html shows both. From the testbed root:
+Self-RAG 7B the same thing as a question and as a statement. demo.html shows both, and live.py reuses the
+Self-RAG steps for live questions. From the testbed root:
 python pairs/19-self-rag/examples.py --models llama2 selfrag7b    (GPU; about 3 h on a 6 GB laptop GPU)
 python pairs/19-self-rag/examples.py --models selfrag13b          (GPU with 10 GB or more, e.g. a Colab T4)
 python pairs/19-self-rag/examples.py --models chatgpt             (no GPU: pip install openai, set OPENAI_API_KEY)
@@ -10,7 +11,7 @@ rebuilds examples_data.js from all the caches."""
 import argparse, gc, json, math, random, re, string, tarfile, urllib.request
 import torch
 from transformers import StoppingCriteria, StoppingCriteriaList
-from method import HERE, save, ranking, testbed
+from method import HERE, save, ranking, testbed, load_model
 
 LOCAL = {"llama2": "NousResearch/Llama-2-7b-hf", "selfrag7b": "selfrag/selfrag_llama2_7b", "selfrag13b": "selfrag/selfrag_llama2_13b"}
 POOL = {"popqa": 12, "asqa": 6, "scifact": 12}
@@ -23,14 +24,14 @@ GROUPS = {"ret": ["[Retrieval]", "[No Retrieval]", "[Continue to Use Evidence]"]
           "rel": ["[Relevant]", "[Irrelevant]"],
           "sup": ["[Fully supported]", "[Partially supported]", "[No support / Contradictory]"],
           "use": [f"[Utility:{i}]" for i in range(5, 0, -1)]}
-POPQA_CLAIM = [(r"What is the capital of (.+)\?", "The capital of {} is {}."), (r"What is (.+) the capital of\?", "{} is the capital of {}."),
-               (r"What is (.+)'s occupation\?", "{}'s occupation is {}."), (r"In what city was (.+) born\?", "{} was born in {}."),
-               (r"In what country is (.+)\?", "{} is in {}."), (r"Who is the author of (.+)\?", "The author of {} is {}."),
-               (r"What sport does (.+) play\?", "{} plays {}."), (r"What genre is (.+)\?", "The genre of {} is {}."),
-               (r"Who was the director of (.+)\?", "{} was directed by {}."), (r"Who was the producer of (.+)\?", "{} was produced by {}."),
-               (r"Who was the composer of (.+)\?", "The composer of {} is {}."), (r"Who was the screenwriter for (.+)\?", "The screenwriter of {} is {}."),
-               (r"What is the religion of (.+)\?", "The religion of {} is {}."), (r"Who is the father of (.+)\?", "The father of {} is {}."),
-               (r"Who is the mother of (.+)\?", "The mother of {} is {}.")]
+POPQA_STATEMENT = [(r"What is the capital of (.+)\?", "The capital of {} is"), (r"What is (.+) the capital of\?", "{} is the capital of"),
+                   (r"What is (.+)'s occupation\?", "{}'s occupation is"), (r"In what city was (.+) born\?", "{} was born in"),
+                   (r"In what country is (.+)\?", "{} is located in"), (r"Who is the author of (.+)\?", "The author of {} is"),
+                   (r"What sport does (.+) play\?", "{} plays the sport of"), (r"What genre is (.+)\?", "The genre of {} is"),
+                   (r"Who was the director of (.+)\?", "{} was directed by"), (r"Who was the producer of (.+)\?", "{} was produced by"),
+                   (r"Who was the composer of (.+)\?", "The composer of {} is"), (r"Who was the screenwriter for (.+)\?", "The screenwriter of {} is"),
+                   (r"What is the religion of (.+)\?", "The religion of {} is"), (r"Who is the father of (.+)\?", "The father of {} is"),
+                   (r"Who is the mother of (.+)\?", "The mother of {} is")]
 NFCORPUS_CLAIM = {"PLAIN-143": "Dental X-rays are safe.", "PLAIN-196": "We should avoid titanium dioxide.",
                   "PLAIN-2": "Cholesterol statin drugs cause breast cancer.", "PLAIN-2450": "Organic foods are safer.",
                   "PLAIN-2470": "Milk is good for our bones.", "PLAIN-2540": "Cholesterol size matters.",
@@ -65,9 +66,9 @@ def build_items():
         p = [[c["title"], c["text"].strip()] for c in x["ctxs"][:K]]
         base = {"ds": "popqa", "passages": p, "labels": [int(any(a in t + " " + s for a in x["answers"])) for t, s in p], "pair": key}
         items.append(base | {"id": key, "q": x["question"], "inst": x["question"], "gold": x["answers"], "gen": True, "form": "question"})
-        claim = next((c.format(m[1], x["answers"][0]) for r, c in POPQA_CLAIM if (m := re.fullmatch(r, x["question"]))), None)
-        if claim:
-            items.append(base | {"id": key + ":claim", "q": claim, "inst": claim, "form": "claim"})
+        statement = next((c.format(m[1]) for r, c in POPQA_STATEMENT if (m := re.fullmatch(r, x["question"]))), None)
+        if statement:
+            items.append(base | {"id": key + ":claim", "q": statement, "inst": statement, "gold": x["answers"], "form": "claim"})
 
     path = HERE / "asqa_eval_gtr_top100.json"
     if not path.exists():
@@ -114,8 +115,8 @@ def clean(text):
 
 def judge(it, text):
     """1 for a right answer, 0 for a wrong one: PopQA contains a gold answer (the paper's match), ASQA the share of
-    its readings answered (str-em), SciFact the right verdict first. None for NFCorpus and the experiment."""
-    if not it.get("gen") or it["ds"] == "nfcorpus":
+    its readings answered (str-em), SciFact the right verdict first. None without a gold answer."""
+    if it.get("gold") is None:
         return None
     t = clean(text)
     if it["ds"] == "popqa":
@@ -140,14 +141,6 @@ def answer(it, text):
     return {"text": text, "ok": judge(it, text)}
 
 
-def load(name):
-    from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
-    tok = AutoTokenizer.from_pretrained(name, padding_side="left")
-    tok.pad_token = tok.pad_token or tok.eos_token
-    bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16, bnb_4bit_quant_type="nf4")
-    return tok, AutoModelForCausalLM.from_pretrained(name, quantization_config=bnb, device_map="auto").eval()
-
-
 class StopWhen(StoppingCriteria):
     def __init__(self, stop):
         self.stop = stop
@@ -161,6 +154,7 @@ class StopWhen(StoppingCriteria):
 def generate(tok, model, prompts, batch, max_new, stop=None):
     """Greedy continuations: (token ids, distribution at each step, stopped), cut at the end of sequence or before the
     first token where stop(token, distribution) holds."""
+    tok.pad_token, tok.padding_side = tok.pad_token or tok.eos_token, "left"
     out = []
     for i in range(0, len(prompts), batch):
         enc = tok(prompts[i:i + batch], return_tensors="pt", padding=True).to(model.device)
@@ -182,66 +176,95 @@ def generate(tok, model, prompts, batch, max_new, stop=None):
     return out
 
 
+def baselines(tok, model, inst, passages, max_new=100, batch=2):
+    """A plain model without and with the passages pasted in."""
+    res = generate(tok, model, [base_prompt(inst), base_prompt(inst, passages)], batch, max_new)
+    return [tok.decode(ids, skip_special_tokens=True) for ids, _, _ in res]
+
+
+def ask_chatgpt(client, model, prompt, max_new=100):
+    r = client.chat.completions.create(model=model, messages=[{"role": "user", "content": prompt}],
+                                       max_completion_tokens=max_new, temperature=0)
+    return r.choices[0].message.content or ""
+
+
+class SelfRAG:
+    """Self-RAG's steps on one model: the retrieval decision, one continuation per passage, the critique of each."""
+
+    def __init__(self, tok, model):
+        self.tok, self.model = tok, model
+        self.ids = {g: torch.tensor(tok.convert_tokens_to_ids(names), device=model.device) for g, names in GROUPS.items()}
+        self.group_of = {t: g for g, members in self.ids.items() for t in members.tolist()}
+        self.RET, self.NORET, self.CONT = self.ids["ret"].tolist()
+
+    @staticmethod
+    def head(inst):
+        return f"### Instruction:\n{inst}\n\n### Response:\n"
+
+    def wants_retrieval(self, t, p):
+        return t == self.RET or (t == self.NORET and ((p[self.RET] + p[self.CONT]) / (p[self.RET] + p[self.NORET])).item() > THRESHOLD)
+
+    @torch.no_grad()
+    def first(self, inst):
+        """The first token after the instruction alone: P([Retrieval]) against P([No Retrieval]), and the top tokens."""
+        enc = self.tok(self.head(inst), return_tensors="pt").to(self.model.device)
+        p = self.model(**enc).logits[0, -1].float().softmax(-1)
+        top = p.topk(6)
+        return {"p_ret": (p[self.RET] / (p[self.RET] + p[self.NORET])).item(), "p_yes": p[self.RET].item(), "p_no": p[self.NORET].item(),
+                "top": [[self.tok.decode([t]), round(x, 4)] for x, t in zip(top.values.tolist(), top.indices.tolist())], "threshold": THRESHOLD}
+
+    def critique(self, gen, probs):
+        """The text with the distribution of each reflection token it writes, and the critique score of run_short_form.py:
+        fluency + IsREL + IsSUP + 0.5 IsUSE."""
+        tokens, s = [], {"rel": 0.0, "sup": 0.0, "use": 0.0}
+        for t, p in zip(gen, probs):
+            if t in self.group_of:
+                g = self.group_of[t]
+                q = (p[self.ids[g]] / p[self.ids[g]].sum()).tolist()
+                tokens.append([g, [round(x, 3) for x in q]])
+                if g in ("rel", "sup", "use"):
+                    s[g] = q[0] if g == "rel" else q[0] + 0.5 * q[1] if g == "sup" else sum(w * x for w, x in zip([1, 0.5, 0, -0.5, -1], q))
+        seq = math.exp(sum(math.log(p[t].item() + 1e-12) for t, p in zip(gen, probs)) / max(len(gen), 1))
+        return {"text": self.tok.decode(gen, skip_special_tokens=False).replace("</s>", "").strip(), "tokens": tokens,
+                "seq": seq, **s, "score": seq + s["rel"] + s["sup"] + 0.5 * s["use"]}
+
+    def off(self, inst, max_new=100):
+        """The answer from memory, with [No Retrieval] written for it."""
+        return self.critique(*generate(self.tok, self.model, [self.head(inst) + "[No Retrieval]"], 1, max_new)[0][:2])
+
+    def continuations(self, context, passages, batch=3, max_new=100, long=False):
+        """One continuation per passage; in a long answer each stops where the model asks for passages again."""
+        res = generate(self.tok, self.model, [context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in passages],
+                       batch, max_new, self.wants_retrieval if long else None)
+        return [self.critique(g, probs) | {"more": stopped} for g, probs, stopped in res]
+
+
 def run_base(key, todo, done, args):
-    tok, model = load(LOCAL[key])
+    tok, model = load_model(LOCAL[key])
     for it in todo:
-        res = generate(tok, model, [base_prompt(it["inst"]), base_prompt(it["inst"], it["passages"])], args.batch,
-                       300 if it["ds"] == "asqa" else 100)
-        done(it, {k: answer(it, tok.decode(ids, skip_special_tokens=True)) for k, (ids, _, _) in zip(("closed", "rag"), res)})
+        texts = baselines(tok, model, it["inst"], it["passages"], 300 if it["ds"] == "asqa" else 100, args.batch)
+        done(it, {k: answer(it, t) for k, t in zip(("closed", "rag"), texts)})
 
 
 def run_chatgpt(key, todo, done, args):
     from openai import OpenAI
     client = OpenAI()
     for it in todo:
-        out = {}
-        for k, prompt in (("closed", base_prompt(it["inst"])), ("rag", base_prompt(it["inst"], it["passages"]))):
-            r = client.chat.completions.create(model=args.openai_model, messages=[{"role": "user", "content": prompt}],
-                                               max_completion_tokens=300 if it["ds"] == "asqa" else 100, temperature=0)
-            out[k] = answer(it, r.choices[0].message.content or "")
-        done(it, out)
+        n = 300 if it["ds"] == "asqa" else 100
+        done(it, {k: answer(it, ask_chatgpt(client, args.openai_model, prompt, n))
+                  for k, prompt in (("closed", base_prompt(it["inst"])), ("rag", base_prompt(it["inst"], it["passages"])))})
 
 
 def run_selfrag(key, todo, done, args):
-    tok, model = load(LOCAL[key])
-    ids = {g: torch.tensor(tok.convert_tokens_to_ids(names), device=model.device) for g, names in GROUPS.items()}
-    group_of = {t: g for g, members in ids.items() for t in members.tolist()}
-    RET, NORET, CONT = ids["ret"].tolist()
-
-    def wants_retrieval(t, p):
-        return t == RET or (t == NORET and ((p[RET] + p[CONT]) / (p[RET] + p[NORET])).item() > THRESHOLD)
-
-    def critique(gen, probs):
-        """The text with the distribution of each reflection token it writes, and the critique score of run_short_form.py:
-        fluency + IsREL + IsSUP + 0.5 IsUSE."""
-        tokens, s = [], {"rel": 0.0, "sup": 0.0, "use": 0.0}
-        for t, p in zip(gen, probs):
-            if t in group_of:
-                g = group_of[t]
-                q = (p[ids[g]] / p[ids[g]].sum()).tolist()
-                tokens.append([g, [round(x, 3) for x in q]])
-                if g in ("rel", "sup", "use"):
-                    s[g] = q[0] if g == "rel" else q[0] + 0.5 * q[1] if g == "sup" else sum(w * x for w, x in zip([1, 0.5, 0, -0.5, -1], q))
-        seq = math.exp(sum(math.log(p[t].item() + 1e-12) for t, p in zip(gen, probs)) / max(len(gen), 1))
-        return {"text": tok.decode(gen, skip_special_tokens=False).replace("</s>", "").strip(), "tokens": tokens,
-                "seq": seq, **s, "score": seq + s["rel"] + s["sup"] + 0.5 * s["use"]}
-
+    sr = SelfRAG(*load_model(LOCAL[key]))
     for it in todo:
-        head = f"### Instruction:\n{it['inst']}\n\n### Response:\n"
-        with torch.no_grad():
-            p = model(**tok(head, return_tensors="pt").to(model.device)).logits[0, -1].float().softmax(-1)
-        top = p.topk(6)
-        first = {"p_ret": (p[RET] / (p[RET] + p[NORET])).item(), "p_yes": p[RET].item(), "p_no": p[NORET].item(),
-                 "top": [[tok.decode([t]), round(x, 4)] for x, t in zip(top.values.tolist(), top.indices.tolist())]}
         long = it["ds"] == "asqa"
-        max_new = 300 if long else 100
-        off = critique(*generate(tok, model, [head + "[No Retrieval]"], 1, max_new)[0][:2])
-        off["ok"] = judge(it, off["text"])
-        steps, context = [], head
+        first, off = sr.first(it["inst"]), sr.off(it["inst"], 300 if long else 100)
+        steps, context = [], sr.head(it["inst"])
         for _ in range(SEGMENTS if long else 1):
-            res = generate(tok, model, [context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in it["passages"]],
-                           args.batch, max_new, wants_retrieval if long else None)
-            cands = [critique(g, probs) | {"more": stopped, "ok": None if long else judge(it, tok.decode(g))} for g, probs, stopped in res]
+            cands = sr.continuations(context, it["passages"], args.batch, 300 if long else 100, long)
+            for c in cands:
+                c["ok"] = None if long else judge(it, c["text"])
             best = max(range(len(cands)), key=lambda i: cands[i]["score"])
             steps.append({"cands": cands, "best": best})
             context += cands[best]["text"]
@@ -253,7 +276,7 @@ def run_selfrag(key, todo, done, args):
                      "tokens": [t for c in chosen for t in c["tokens"]]}
         else:
             final = {"text": off["text"], "tokens": off["tokens"]}
-        done(it, first | {"threshold": THRESHOLD, "off": off, "steps": steps, "final": final | {"ok": judge(it, final["text"])}})
+        done(it, first | {"off": off | {"ok": judge(it, off["text"])}, "steps": steps, "final": final | {"ok": judge(it, final["text"])}})
 
 
 RUN = {"llama2": run_base, "chatgpt": run_chatgpt, "selfrag7b": run_selfrag, "selfrag13b": run_selfrag}
@@ -284,6 +307,7 @@ def main(args):
 
         if todo:
             RUN[key](key, todo, done, args)
+        load_model.cache_clear()
         gc.collect()
         torch.cuda.empty_cache()
     write(items)

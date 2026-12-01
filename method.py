@@ -16,12 +16,17 @@ VARIANTS = {"isrel": lambda s: s[0],
 
 
 @functools.cache
-def load_scorer():
+def load_model(name=MODEL):
     import torch
     from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
-    tok = AutoTokenizer.from_pretrained(MODEL)
     bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16, bnb_4bit_quant_type="nf4")
-    model = AutoModelForCausalLM.from_pretrained(MODEL, quantization_config=bnb, device_map="auto").eval()
+    return AutoTokenizer.from_pretrained(name), AutoModelForCausalLM.from_pretrained(name, quantization_config=bnb, device_map="auto").eval()
+
+
+@functools.cache
+def load_scorer():
+    import torch
+    tok, model = load_model()
     rel, irr = tok.convert_tokens_to_ids(["[Relevant]", "[Irrelevant]"])
     sup = tok.convert_tokens_to_ids(["[Fully supported]", "[Partially supported]", "[No support / Contradictory]"])
 
