@@ -104,7 +104,7 @@ ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
   <form id="live" hidden>
     <input id="lq" placeholder="Type any new query, e.g. Does coffee protect the liver?" autocomplete="off">
     <select id="lds"></select>
-    <select id="lk"><option value="20">BM25 top 20 (fast)</option><option value="100">BM25 top 100 (as evaluated)</option></select>
+    <select id="lk"><option value="20">BM25 top 20 (as evaluated)</option><option value="10">BM25 top 10 (faster)</option></select>
     <button>Rank live</button>
     <span id="lstatus"></span>
   </form>
@@ -116,7 +116,7 @@ ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 <script src="demo_data.js"></script>
 <script>
 const HAS_DATA = typeof DATA !== "undefined";
-const D = HAS_DATA ? DATA : {sets: {}, pins: [], top_k: 100, variant: "isrel"};
+const D = HAS_DATA ? DATA : {sets: {}, pins: [], top_k: 20, variant: "isrel"};
 const LABELS = {scifact: "SciFact", nfcorpus: "NFCorpus"};
 const TITLES = ["BM25 (the candidates)", "ce, spring cross-encoder", "Self-RAG " + (D.variant === "isrel" ? "IsREL" : D.variant)];
 const $ = id => document.getElementById(id);
@@ -168,7 +168,7 @@ function relevant(Q, all) {
   const rows = shown.map(([d, , r]) => `<tr data-d="${esc(d)}"><td>${esc(Q.docs[d][0] || d)}</td>`
     + r.map(x => `<td class="${x == null ? "out" : x <= 10 ? "in" : ""}">${x ?? "—"}</td>`).join("") + "</tr>").join("");
   const more = Q.g.length > 3 && !all ? `<button id="more">all ${Q.g.length}</button>` : "";
-  const out = shown.some(g => g[2][0] == null) ? `<p class="foot">— : not in the BM25 top 100, so neither reranker can reach it.</p>` : "";
+  const out = `<p class="foot">Below BM25 rank ${D.top_k}, the rerankers keep BM25's order${shown.some(g => g[2][0] == null) ? "; — : not in the BM25 top 100" : ""}.</p>`;
   $("rel").innerHTML = `<table><tr><th>Relevant documents: ${Q.g.length}${more}</th><th>BM25</th><th>ce</th><th>Self-RAG</th></tr>${rows}</table>${out}`;
 }
 

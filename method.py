@@ -1,5 +1,5 @@
 """Self-RAG reflection tokens as a reranker of the BM25 top-k. From the testbed root:
-python pairs/19-self-rag/method.py [--top-k 100] [--queries 20] [--variant isrel]
+python pairs/19-self-rag/method.py [--top-k 20] [--queries 20] [--variant isrel]
 python pairs/19-self-rag/method.py --show scifact <query id>"""
 import argparse, functools, json, math, sys
 from pathlib import Path
@@ -124,7 +124,7 @@ def show(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--top-k", type=int, default=100)
+    p.add_argument("--top-k", type=int, default=20)
     p.add_argument("--queries", type=int, help="only the first n test queries, for a timing run")
     p.add_argument("--batch", type=int, default=8)
     p.add_argument("--variant", choices=VARIANTS, default="isrel", help="the run written to runs/")

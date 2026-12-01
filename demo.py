@@ -1,6 +1,6 @@
 """Data of the live demo: BM25, the spring cross-encoder (ce) and Self-RAG side by side on every test query.
 Writes demo_data.js; demo.html then opens offline in any browser. From the testbed root, after method.py:
-python pairs/19-self-rag/demo.py [--top-k 100] [--pins scifact:QID nfcorpus:QID ...]   (hero, failure, backups)"""
+python pairs/19-self-rag/demo.py [--top-k 20] [--pins scifact:QID nfcorpus:QID ...]   (hero, failure, backups)"""
 import argparse, json, math
 from method import HERE, DATASETS, VARIANTS, systems, ranking, testbed
 
@@ -46,7 +46,7 @@ def main(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--top-k", type=int, default=100)
+    p.add_argument("--top-k", type=int, default=20)
     p.add_argument("--variant", choices=VARIANTS, default="isrel")
     p.add_argument("--pins", nargs="*", default=[], metavar="DATASET:QID")
     p.set_defaults(queries=None, batch=8)
