@@ -9,3 +9,6 @@ Mon 23:31  installing packages (a few silent minutes)
 Mon 23:34  GPU: NVIDIA GeForce RTX 4050 Laptop GPU. Each step writes to pairs\19-self-rag\logs; this window only shows when a step starts and ends.
 Mon 23:34  start   reranker-top20
 Tue 06:59  done    reranker-top20
+Tue 06:59  pushed  reranker-top20
+Tue 06:59  start   score-top20
+Tue 06:59  done    score-top20
