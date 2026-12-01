@@ -46,3 +46,9 @@ Tue 16:27  done    popqa-400
 Tue 16:27  not pushed, results stay in pairs\19-self-rag
 Tue 16:27  start   popqa-500
 Tue 16:59  done    popqa-500
+Tue 16:59  not pushed, results stay in pairs\19-self-rag
+Tue 16:59  start   popqa-600
+Tue 17:13  Python: C:\Users\Asus\anaconda3\envs\selfrag\python.exe
+Tue 17:13  installing packages (a few silent minutes)
+Tue 17:14  GPU: NVIDIA GeForce RTX 4050 Laptop GPU. Each step writes to C:\Users\Asus\ir2\ir2-testbed\pairs\19-self-rag\logs; this window shows its latest progress line every minute.
+Tue 17:14  start   popqa-600
