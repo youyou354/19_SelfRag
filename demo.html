@@ -3,155 +3,193 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Self-RAG reranker demo</title>
+<title>Self-RAG demo</title>
 <style>
-:root{--bg:#f6f6f3;--panel:#fff;--ink:#1c1c1e;--muted:#6b6b70;--line:#e1e0da;--sel:#e9e7df;--rel:#1d8549;--rel-soft:#e4f3ea;--up:#1d8549;--down:#c0352b;--down-soft:#fbe9e7;--mid:#9a6500;--mid-soft:#fdf1d8;--accent:#2f5bd3;--code:#f0efe9}
-@media (prefers-color-scheme:dark){:root{--bg:#131315;--panel:#1c1c1f;--ink:#ededef;--muted:#9b9ba1;--line:#2e2e33;--sel:#28282d;--rel:#4cc283;--rel-soft:#15301f;--up:#4cc283;--down:#f2766b;--down-soft:#3a1d1a;--mid:#e8b44f;--mid-soft:#352a12;--accent:#8aa6ff;--code:#26262b}}
+:root{--bg:#fafaf9;--panel:#fff;--ink:#1b1b1d;--muted:#74747a;--faint:#a8a8ad;--line:#ebebe8;--hover:#f2f2f0;--sel:#e9e9e5;--rel:#1d8549;--rel-soft:#e8f5ed;--up:#1d8549;--down:#c0352b;--down-soft:#fcecea;--mid:#9a6500;--mid-soft:#fdf3de;--accent:#2f5bd3;--accent-soft:#eef2fd;--code:#f2f2ef}
+@media (prefers-color-scheme:dark){:root{--bg:#131315;--panel:#1b1b1e;--ink:#ececee;--muted:#9a9aa0;--faint:#66666c;--line:#2a2a2f;--hover:#212125;--sel:#2a2a2f;--rel:#4cc283;--rel-soft:#16291e;--up:#4cc283;--down:#f2766b;--down-soft:#341c1a;--mid:#e8b44f;--mid-soft:#30260f;--accent:#8aa6ff;--accent-soft:#1c2340;--code:#232327}}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.4 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);display:grid;grid-template-columns:330px minmax(0,1fr);height:100vh;overflow:hidden}
-body.wide{grid-template-columns:minmax(0,1fr)}
-body.wide aside{display:none}
 [hidden]{display:none!important}
-button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 11px;cursor:pointer}
-button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-aside{display:flex;flex-direction:column;min-height:0;background:var(--panel);border-right:1px solid var(--line)}
-#tabs{display:flex;gap:6px;padding:12px 12px 0}
-#tabs button{flex:1}
-#sum{padding:10px 12px;font-size:13px;color:var(--muted)}
-input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
-#find{margin:0 12px 10px;background:var(--bg)}
-#list{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
-#list li{display:grid;grid-template-columns:50px 1fr;gap:8px;padding:7px 12px;border-top:1px solid var(--line);font-size:13px;cursor:pointer}
-#list li:hover{background:var(--bg)}
+body{margin:0;font:15px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);display:grid;grid-template:"head head" auto "side main" minmax(0,1fr)/280px minmax(0,1fr);height:100vh;overflow:hidden}
+body.wide{grid-template:"head" auto "main" minmax(0,1fr)/minmax(0,1fr)}
+body.wide aside{display:none}
+button,select,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+header{grid-area:head;display:flex;align-items:center;gap:22px;height:52px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;letter-spacing:-.01em}
+#tabs{display:flex;gap:22px;flex:1;align-self:stretch}
+#tabs button{color:var(--muted);border-bottom:2px solid transparent;padding-top:2px}
+#tabs button:hover{color:var(--ink)}
+#tabs button.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.icon{width:32px;height:32px;border-radius:50%;color:var(--muted)}
+.icon:hover,.icon.on{background:var(--hover);color:var(--ink)}
+aside{grid-area:side;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+#sum{padding:16px 16px 8px;font-size:12.5px;color:var(--muted)}
+#find{margin:4px 12px 8px;padding:7px 12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;outline:0}
+#find:focus{border-color:var(--accent)}
+#list{list-style:none;margin:0;padding:0 6px 24px;overflow:auto;flex:1}
+#list li{display:grid;grid-template-columns:40px 1fr;gap:6px;padding:6px 10px;border-radius:7px;font-size:13px;cursor:pointer}
+#list li:hover{background:var(--hover)}
 #list li.on{background:var(--sel)}
 #list .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#list li.head{display:block;padding:14px 10px 4px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);cursor:default;background:none}
 .d{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.up{color:var(--up)}.down{color:var(--down)}.zero{color:var(--muted)}
-main{overflow:auto;padding:14px 24px 40px;min-width:0}
-#pins{display:flex;gap:6px}
-#empty p{max-width:720px;color:var(--muted)}
-#help{margin-top:12px;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:8px;font-size:14px}
-#help dl{display:grid;grid-template-columns:150px 1fr;gap:6px 16px;margin:0}
-#help dt{font-weight:700}
-#help dd{margin:0}
-#help p{margin:10px 0 0;color:var(--muted)}
-#ask{display:flex;gap:8px;margin-bottom:6px}
-#q{flex:1;min-width:0;font-size:18px;padding:10px 14px;border:2px solid var(--accent);border-radius:8px}
-#ask select,#ask button{font-size:15px}
-#ask button{background:var(--accent);color:#fff;border-color:var(--accent);padding:0 18px;font-weight:600}
-#ask button.alt,#ask #side{background:var(--panel);color:var(--ink);border-color:var(--line)}
-#askstatus{font-size:13px;color:var(--muted);min-height:18px;margin:2px 0 6px 52px}
-.wait{padding:14px;font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
-.bar{height:6px;background:var(--line);border-radius:3px;margin-bottom:8px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--accent)}
-.rk{margin-left:8px;font-size:12px;font-weight:400;color:var(--muted)}
-.pending{color:var(--muted);font-style:italic}
-#qid,.qid{margin-top:16px;color:var(--muted);font-size:14px}
+.up{color:var(--up)}.down{color:var(--down)}.zero{color:var(--faint)}
+main{grid-area:main;overflow:auto;min-width:0;padding:28px 40px 100px}
+.wrap{max-width:1120px;margin:0 auto}
+#ask{display:flex;align-items:center;gap:4px;max-width:780px;padding:5px 5px 5px 20px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
+#ask:focus-within{border-color:var(--accent)}
+#q{flex:1;min-width:0;padding:8px 0;font-size:16px;background:none;border:0;outline:0}
+#corpus{font-size:13px;color:var(--muted);background:none;border:0;outline:0;cursor:pointer}
+#corpus option{background:var(--panel);color:var(--ink)}
+#ask button{padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--accent)}
+#ask button.primary{background:var(--accent);color:var(--bg)}
+#ask button:disabled{opacity:.4;cursor:default}
+#askstatus{min-height:19px;margin:8px 20px 36px;font-size:12.5px;color:var(--muted)}
+#help{margin:-16px 0 36px;padding:18px 22px;background:var(--panel);border:1px solid var(--line);border-radius:14px;font-size:13.5px}
+#help dl{display:grid;grid-template-columns:130px 1fr;gap:8px 18px;margin:0}
+#help dt{font-weight:600}
+#help dd{margin:0;color:var(--muted)}
+.meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;color:var(--muted)}
+#pins{display:flex;gap:14px}
+#pins button{font-size:13px;color:var(--accent)}
+h1{max-width:920px;margin:6px 0 26px;font-size:26px;font-weight:600;line-height:1.3;letter-spacing:-.01em}
 .pill{font-weight:700}
-h1{font-size:25px;line-height:1.3;margin:4px 0 12px}
-#rel table{border-collapse:collapse;font-size:13px;margin-bottom:6px;width:100%;max-width:860px}
-#rel th,#rel td{padding:3px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-#rel th:first-child,#rel td:first-child{text-align:left;width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis}
-#rel tr[data-d]{cursor:pointer}
-#rel td.in{font-weight:700;color:var(--rel)}
-#rel td.out{color:var(--muted)}
-#rel .foot{margin:0;font-size:12px;color:var(--muted)}
-#rel button{font-size:12px;padding:2px 8px;margin-left:6px}
-#cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:14px}
-h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;margin:0 0 8px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
-h2 .n{white-space:nowrap;font-weight:400}
-h2 .n b{font-size:21px;font-variant-numeric:tabular-nums}
+#gold{margin:-18px 0 26px;font-size:13px;color:var(--muted)}
+#cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+h2{display:flex;justify-content:space-between;align-items:flex-end;margin:0 0 8px;padding-bottom:10px;font-size:14px;font-weight:600;border-bottom:1px solid var(--line)}
+h2 small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+h2 .n{text-align:right}
+h2 .n b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+#col2 h2 .n b{color:var(--accent)}
 ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
-.doc{position:relative;counter-increment:r;padding:7px 10px 7px 36px;margin-bottom:6px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:6px;cursor:pointer}
-.doc::before{content:counter(r);position:absolute;left:10px;top:7px;font-weight:700;color:var(--muted)}
-.doc.g1,.doc.g2{border-left-color:var(--rel);background:var(--rel-soft)}
-.doc.g2{border-left-width:9px}
-.doc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;font-weight:600}
-.doc p,.doc .why{display:none;margin:4px 0 0;font-size:13px;color:var(--muted)}
-.doc small{display:block;margin-top:3px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.doc small i{font-style:normal;font-weight:700;color:var(--rel)}
-.doc.open b,.doc.open p,.doc.open .why{display:block}
-.why{padding:8px;background:var(--code);border-radius:6px;color:var(--ink)!important}
-.why code{display:block;white-space:pre-wrap;font:12px/1.35 ui-monospace,Consolas,monospace;margin-bottom:6px}
+.doc{position:relative;counter-increment:r;margin-bottom:2px;padding:7px 10px 7px 32px;border-radius:8px;cursor:pointer}
+.doc::before{content:counter(r);position:absolute;left:10px;top:7px;font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
+.doc:hover{background:var(--hover)}
+.doc.g1,.doc.g2{background:var(--rel-soft);box-shadow:inset 3px 0 var(--rel)}
+.doc.g2{box-shadow:inset 6px 0 var(--rel)}
+.doc.g1::before,.doc.g2::before{color:var(--rel);font-weight:700}
+.doc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;font-weight:500}
+.doc.open b{display:block}
+.more{display:none}
+.open>.more{display:block}
+.more p{margin:6px 0;font-size:13px;color:var(--muted)}
+.more small,.score{display:block;margin-top:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.why{margin-top:6px;padding:8px 10px;background:var(--code);border-radius:8px;font-size:12px}
+.why code{display:block;margin-bottom:6px;white-space:pre-wrap;font:12px/1.4 ui-monospace,Consolas,monospace}
 .why span{display:block}
-.hl{outline:3px solid var(--accent);outline-offset:-1px}
-#rel tr.hl{outline-offset:-2px}
-.marks{letter-spacing:3px}
-#gold{color:var(--muted);font-size:14px;margin:-6px 0 14px}
-.txt{line-height:1.6}
-.ok,.ko{font-size:12px;font-weight:700;border-radius:10px;padding:1px 8px;white-space:nowrap}
-.ok{color:var(--up);background:var(--rel-soft)}.ko{color:var(--down);background:var(--down-soft)}
-.chip{display:inline-block;font-size:12px;font-weight:600;line-height:1.35;padding:0 6px;margin:0 3px;border:1px solid var(--line);border-radius:4px;color:var(--muted);white-space:nowrap;cursor:help}
-.chip.good{color:var(--up);border-color:var(--up);background:var(--rel-soft)}
-.chip.mid{color:var(--mid);border-color:var(--mid);background:var(--mid-soft)}
-.chip.bad{color:var(--down);border-color:var(--down);background:var(--down-soft)}
-h3.step{font-size:16px;margin:28px 0 4px}
-.step-sub{font-size:13px;color:var(--muted);margin:0 0 10px}
-.meter{position:relative;height:10px;max-width:420px;background:var(--line);border-radius:5px;margin:8px 0}
-.meter i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.hl{outline:2px solid var(--accent);outline-offset:-2px}
+.wait{padding:14px 0;font-size:13px;color:var(--muted)}
+.bar{height:4px;margin-bottom:8px;background:var(--line);border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+details{margin-top:28px}
+summary{width:max-content;font-size:14px;color:var(--muted);list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";display:inline-block;width:16px;color:var(--faint)}
+details[open]>summary::before{content:"−"}
+summary:hover{color:var(--ink)}
+details>:not(summary){margin-top:12px}
+table.t{width:100%;max-width:880px;border-collapse:collapse;font-size:13px}
+.t th,.t td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.t th{font-size:12px;font-weight:500;color:var(--muted)}
+.t th:first-child,.t td:first-child{text-align:left}
+.t td.wide{width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis}
+.t tr[data-d]{cursor:pointer}
+.t td.in,.t td.agree{font-weight:700;color:var(--rel)}
+.t td.out{color:var(--faint)}
+.t td.miss{color:var(--down)}
+.t button{margin-left:8px;font-size:12px;color:var(--accent)}
+.foot{margin:6px 0 0;font-size:12px;color:var(--faint)}
+.model{display:grid;grid-template-columns:190px minmax(0,1fr) 110px;gap:18px;align-items:baseline;padding:14px 16px;border-bottom:1px solid var(--line)}
+.model .name{font-size:14px;font-weight:600}
+.model .name small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.model>:last-child{text-align:right}
+.model.sr{margin:6px 0;background:var(--accent-soft);border-bottom:0;border-radius:12px}
+.missing{margin:10px 16px 0;font-size:12.5px;color:var(--faint)}
+.txt{line-height:1.65}
+.ok,.ko{padding:1px 9px;font-size:12px;font-weight:600;border-radius:999px;white-space:nowrap}
+.ok{color:var(--up);background:var(--rel-soft)}
+.ko{color:var(--down);background:var(--down-soft)}
+.ko.mid{color:var(--mid);background:var(--mid-soft)}
+.chip{display:inline-block;margin:0 2px;padding:0 7px;font-size:11.5px;font-weight:600;line-height:1.55;color:var(--muted);background:var(--code);border-radius:999px;white-space:nowrap;vertical-align:1px;cursor:help}
+.chip.good{color:var(--up);background:var(--rel-soft)}
+.chip.mid{color:var(--mid);background:var(--mid-soft)}
+.chip.bad{color:var(--down);background:var(--down-soft)}
+.pending{font-style:italic;color:var(--muted)}
+.how{margin-top:56px;padding-top:14px;border-top:1px solid var(--line)}
+h3{display:flex;align-items:center;gap:10px;margin:36px 0 6px;font-size:16px;font-weight:600}
+.num{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;font-size:12px;font-weight:700;color:var(--bg);background:var(--ink);border-radius:50%}
+.sub{margin:0 0 10px;font-size:13px;color:var(--muted)}
+#sizes{display:inline-flex;gap:4px}
+#sizes button{padding:2px 10px;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px}
+#sizes button.on{color:var(--bg);background:var(--ink);border-color:var(--ink)}
+.meter{position:relative;max-width:360px;height:6px;margin:10px 0;background:var(--line);border-radius:3px}
+.meter i{display:block;height:100%;background:var(--accent);border-radius:3px}
 .meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
-.cand{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:6px;padding:9px 12px;margin-bottom:8px;cursor:pointer}
-.cand.best{border-left-color:var(--accent)}
-.ptitle{font-size:13px;font-weight:600;color:var(--muted)}
-.pn{display:inline-block;min-width:22px;font-weight:700}
-.chosen{margin-left:8px;font-size:12px;font-weight:700;color:var(--accent)}
-.ptext{display:none;margin:6px 0;font-size:13px;color:var(--muted)}
-.cand.open .ptext{display:block}
-.score{margin-top:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-#tabs{display:grid;grid-template-columns:1fr 1fr}
-#list li.head{display:block;padding:12px 12px 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);cursor:default;background:none}
-.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;margin-right:5px;color:var(--bg);background:var(--muted)}
-.tag.hero{background:var(--up)}.tag.fail{background:var(--down)}.tag.normal{background:var(--accent)}
-.mid{color:var(--mid);background:var(--mid-soft)}
-table.models,table.ptable{border-collapse:collapse;width:100%;font-size:14px}
-.models td,.ptable td,.ptable th{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-.models td.m{width:210px;font-weight:600}
-.models td.m small,.na{display:block;font-weight:400;font-size:12px;color:var(--muted)}
-.models td:last-child{width:110px;text-align:right}
-.models tr.grp th{padding:14px 10px 4px;text-align:left;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.models tr.sr{background:var(--panel)}
-#sizes button{font-size:13px;padding:1px 9px;margin-left:8px}
-.explain{max-width:900px}
+.explain{max-width:860px;font-size:14px}
 .explain p{margin:8px 0}
-code.prompt{display:block;white-space:pre-wrap;font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--code);border-radius:6px;padding:8px 10px}
-.toks{display:grid;grid-template-columns:auto 1fr auto;gap:3px 10px;align-items:center;max-width:520px;font-size:13px}
+code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Consolas,monospace;background:var(--code);border-radius:8px}
+.toks{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;max-width:480px;font-size:13px}
 .toks code{font:12px ui-monospace,Consolas,monospace}
-.toks i{display:block;height:8px;background:var(--line);border-radius:4px}
+.toks i{display:block;height:6px;background:var(--line);border-radius:3px}
 .toks i.key{background:var(--accent)}
 .toks .key{font-weight:700}
-.lab{margin-left:8px;font-size:12px;font-weight:600;color:var(--rel)}
-.forms{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.form{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-.form h3{margin:0 0 4px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.form .q{font-size:17px;font-weight:600;margin-bottom:8px}
-.ptable{margin-top:18px}
-.ptable th{text-align:left;font-size:12px;color:var(--muted)}
-.ptable td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ptable td.agree{color:var(--up);font-weight:700}.ptable td.miss{color:var(--down)}
-#sum table{border-collapse:collapse;margin:6px 0;font-size:12px}
-#sum td,#sum th{padding:1px 6px 1px 0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-#sum th:first-child,#sum td:first-child{text-align:left}
-@media (max-width:900px){body{display:block;height:auto;overflow:auto}aside{max-height:45vh}#cols,.forms{grid-template-columns:1fr}#help dl{grid-template-columns:1fr}}
+.cand{margin:2px 0;padding:10px 14px;border-radius:10px;cursor:pointer}
+.cand:hover{background:var(--hover)}
+.cand.best{background:var(--accent-soft)}
+.cand .row{display:flex;align-items:baseline;gap:10px;font-size:12.5px;color:var(--muted)}
+.cand .ptitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cand.open .ptitle{white-space:normal}
+.pn{flex:none;width:14px;font-weight:700;color:var(--faint)}
+.lab{font-size:11.5px;font-weight:600;color:var(--rel);white-space:nowrap}
+.chosen{font-size:11.5px;font-weight:700;color:var(--accent);white-space:nowrap}
+.sc{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.cand .txt{margin-top:3px}
+.tag{display:inline-block;padding:0 7px;font-size:11px;font-weight:700;color:var(--bg);background:var(--muted);border-radius:999px}
+.tag.hero{background:var(--up)}.tag.fail{background:var(--down)}.tag.normal{background:var(--accent)}
+.forms{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.form{padding:20px 22px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.form h4{margin:0 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--faint)}
+.form .q{margin-bottom:14px;font-size:18px;font-weight:600;line-height:1.35}
+.stat{display:flex;align-items:center;gap:12px;padding:4px 0;font-size:13px;color:var(--muted)}
+.stat span{flex:1}
+.stat b{color:var(--ink);font-variant-numeric:tabular-nums}
+.stat .meter{width:110px;margin:0}
+.form .txt{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+#empty p{max-width:640px;color:var(--muted)}
+@media (max-width:900px){body{display:block;height:auto;overflow:auto}header{flex-wrap:wrap;height:auto;gap:10px;padding:8px 16px}#tabs{order:3;width:100%;height:36px;overflow-x:auto}aside{max-height:40vh}main{padding:20px 16px 60px}#ask{flex-wrap:wrap;border-radius:16px}#cols,.forms{grid-template-columns:1fr}.model{grid-template-columns:1fr;gap:4px}.model>:last-child{text-align:left}#help dl{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
+<header>
+  <button id="side" class="icon" title="Show or hide the list">☰</button>
+  <span class="brand">Self-RAG</span>
+  <nav id="tabs"></nav>
+  <button id="help-btn" class="icon" title="What everything means">?</button>
+</header>
 <aside>
-  <div id="tabs"></div>
   <div id="sum"></div>
-  <input id="find" placeholder="Search a word or a query id   ( / )" autocomplete="off">
+  <input id="find" placeholder="Search   /" autocomplete="off">
   <ol id="list"></ol>
 </aside>
-<main>
+<main><div class="wrap">
   <form id="ask">
-    <button type="button" id="side" title="Hide or show the list">☰</button>
-    <input id="q" placeholder="Ask Self-RAG any question, e.g. Does coffee protect the liver?" autocomplete="off">
-    <select id="corpus"><option value="nfcorpus">NFCorpus (health)</option><option value="scifact">SciFact (science)</option><option value="wikipedia">Wikipedia (needs internet)</option></select>
-    <button value="answer" title="Self-RAG writes an answer, step by step">Answer</button>
-    <button value="rank" class="alt" title="BM25, ce and Self-RAG rank the passages side by side">Rank</button>
-    <button type="button" id="help-btn" class="alt">Help</button>
+    <input id="q" placeholder="Ask anything, e.g. Does coffee protect the liver?" autocomplete="off">
+    <select id="corpus" title="Where the passages come from"><option value="nfcorpus">NFCorpus</option><option value="scifact">SciFact</option><option value="wikipedia">Wikipedia</option></select>
+    <button value="answer" class="primary" title="Self-RAG writes an answer, step by step">Answer</button>
+    <button value="rank" title="BM25, ce and Self-RAG rank the passages side by side">Rank</button>
   </form>
   <div id="askstatus"></div>
   <div id="help" hidden>
+    <dl id="help-rank">
+      <dt>The task</dt><dd>BM25 retrieves candidates; the two rerankers reorder the same BM25 top k. Each column is the top 10 of one system. Click a document to open it.</dd>
+      <dt>BM25</dt><dd>Counts the query's words in the document, rare words weighing more. No understanding of meaning. Its top k are the only candidates the rerankers see.</dd>
+      <dt>ce (baseline)</dt><dd>The spring course's cross-encoder, MiniLM trained on MS MARCO search clicks: reads query and document together and outputs a relevance score.</dd>
+      <dt>Self-RAG IsREL</dt><dd>Our method. Llama-2 7B trained by Self-RAG to judge the passages it retrieves. We hand it each document as a retrieved passage and read its next reflection token: P([Relevant]) against P([Irrelevant]). One forward pass per document, no generation, no training. An opened document shows exactly what the model read.</dd>
+      <dt>IsSUP</dt><dd>Shown, not used for this ranking: with the query written as the answer, P([Fully supported]) + ½ P([Partially supported]).</dd>
+      <dt>Green</dt><dd>The dataset's annotators labelled the document relevant (thicker bar: highly relevant, NFCorpus only). A new live query has no labels: judge by reading.</dd>
+      <dt>nDCG@10</dt><dd>1 when the relevant documents fill the top of the 10, 0 when none is in the 10.</dd>
+      <dt>±0.42 in the list</dt><dd>Self-RAG's nDCG@10 minus ce's on that query: hero candidates on top, failures at the bottom.</dd>
+    </dl>
     <dl id="help-gen" hidden>
       <dt>The task</dt><dd>Answer with the help of 5 retrieved passages. The examples (PopQA, ASQA, SciFact, NFCorpus) are precomputed; your own question, in the box at the top, runs live.</dd>
       <dt>Llama2 7B</dt><dd>The base model Self-RAG starts from, prompted with the official baseline prompt. No retrieval: it answers from memory.</dd>
@@ -163,62 +201,53 @@ code.prompt{display:block;white-space:pre-wrap;font:13px/1.4 ui-monospace,Consol
       <dt>IsREL</dt><dd>[Relevant] or [Irrelevant]: is this passage useful for the question? The same token our reranker reads.</dd>
       <dt>IsSUP</dt><dd>[Fully supported], [Partially supported] or [No support / Contradictory]: does the passage back what it just wrote?</dd>
       <dt>IsUSE</dt><dd>[Utility:5] to [Utility:1]: how useful is the whole answer?</dd>
-      <dt>0.97 in a token</dt><dd>The probability the model gave the token it wrote; hover a token for the other choices.</dd>
+      <dt>Hover a token</dt><dd>The probability the model gave each possible reflection token at that point.</dd>
       <dt>Critique score</dt><dd>IsREL + IsSUP + ½ IsUSE + fluency (the mean probability of its words), as in the official code.</dd>
       <dt>✓ / ✗</dt><dd>PopQA: the answer contains a gold answer (the paper's metric). SciFact: the right verdict, true or false (SciFact's labels). ASQA: how many of the question's readings it answers. NFCorpus has no gold answer: judge by reading.</dd>
-      <dt>Hero, Fail, Normal</dt><dd>Picked automatically for each dataset: Self-RAG right where the baselines are wrong, the reverse, and a case where they agree. NFCorpus: by how often IsREL agrees with the relevance labels.</dd>
+      <dt>Hero, fail, normal</dt><dd>Picked automatically for each dataset: Self-RAG right where the baselines are wrong, the reverse, and a case where they agree. NFCorpus: by how often IsREL agrees with the relevance labels.</dd>
       <dt>ASQA</dt><dd>A long answer written segment by segment: after each segment Self-RAG may ask for passages again. We keep the best segment each time, up to 3 (the paper keeps a beam of 2).</dd>
     </dl>
     <dl id="help-exp" hidden>
       <dt>The question</dt><dd>Our reranker gives Self-RAG each query as its instruction. SciFact queries are claims, PopQA and NFCorpus queries are questions, and Self-RAG was trained on instructions and questions. Does the phrasing change its judgments?</dd>
       <dt>The test</dt><dd>The same need asked both ways, with the same 5 passages: SciFact claims turned into "Is it true that …?", PopQA questions into an open statement to complete ("The author of Time to Come is"), NFCorpus questions into claims written by hand.</dd>
-      <dt>P(Retrieval)</dt><dd>Step 1 of Self-RAG: how much it wants passages for this phrasing.</dd>
+      <dt>Retrieve?</dt><dd>Step 1 of Self-RAG, P(Retrieval): how much it wants passages for this phrasing.</dd>
       <dt>IsREL agrees</dt><dd>On how many of the 5 passages P([Relevant]) > 0.5 matches the label: labelled relevant (SciFact, NFCorpus) or contains the gold answer (PopQA).</dd>
-      <dt>Kept passage</dt><dd>Whether the passage behind the answer it kept is a labelled one.</dd>
+      <dt>Answer from</dt><dd>The passage behind the answer it kept, and whether it is a labelled one.</dd>
       <dt>Right</dt><dd>PopQA only: the answer contains a gold answer, for the question and for the completed statement.</dd>
-    </dl>
-    <dl id="help-rank">
-      <dt>The task</dt><dd>BM25 retrieves candidates; the two rerankers reorder the same BM25 top k. Each column is the top 10 of one system.</dd>
-      <dt>BM25</dt><dd>Counts the query's words in the document, rare words weighing more. No understanding of meaning. Its top k are the only candidates the rerankers see.</dd>
-      <dt>ce (baseline)</dt><dd>The spring course's cross-encoder, MiniLM trained on MS MARCO search clicks: reads query and document together and outputs a relevance score.</dd>
-      <dt>Self-RAG IsREL</dt><dd>Our method. Llama-2 7B trained by Self-RAG to judge the passages it retrieves. We hand it each document as a retrieved passage and read its next reflection token: P([Relevant]) against P([Irrelevant]). One forward pass per document, no generation, no training. Click a document to see exactly what the model read.</dd>
-      <dt>IsSUP</dt><dd>Shown, not used for this ranking: with the query written as the answer, P([Fully supported]) + ½ P([Partially supported]).</dd>
-      <dt>Green</dt><dd>The dataset's annotators labelled the document relevant (thicker bar: highly relevant, NFCorpus only). A new live query has no labels: judge by reading.</dd>
-      <dt>nDCG@10</dt><dd>1 when the relevant documents fill the top of the 10, 0 when none is in the 10.</dd>
-      <dt>±0.42 in the list</dt><dd>Self-RAG's nDCG@10 minus ce's on that query: hero candidates on top, failures at the bottom.</dd>
-      <dt>BM25 #12</dt><dd>The rank BM25 gave the document before reranking.</dd>
     </dl>
   </div>
   <div id="rerank">
-    <div id="pins"></div>
-    <div id="qid"></div>
+    <div class="meta"><span id="qid"></span><span id="pins"></span></div>
     <h1 id="qtext"></h1>
-    <div id="rel"></div>
     <div id="cols"></div>
+    <details id="reld"><summary id="relsum"></summary><div id="rel"></div></details>
   </div>
   <div id="gen" hidden>
-    <div id="gqid" class="qid"></div>
+    <div id="gqid" class="meta"></div>
     <h1 id="gq"></h1>
     <div id="gold"></div>
-    <table id="answers" class="models"></table>
-    <h3 class="step">Inside Self-RAG<span id="sizes"></span>, step 1: retrieve or not?</h3>
-    <div id="decide"></div>
-    <div id="cands"></div>
+    <div id="answers"></div>
+    <div class="how">
+      <div class="meta"><span>Inside Self-RAG, step by step</span><span id="sizes"></span></div>
+      <div id="decide"></div>
+      <div id="cands"></div>
+    </div>
   </div>
-  <div id="empty" hidden><h1 id="emptyh"></h1><p id="emptyp"></p></div>
   <div id="exp" hidden>
-    <div id="eqid" class="qid"></div>
+    <div id="eqid" class="meta"></div>
     <h1 id="eh"></h1>
     <div id="forms" class="forms"></div>
-    <table id="ptable" class="ptable"></table>
+    <details><summary>Per passage</summary><table id="ptable" class="t"></table></details>
+    <details><summary id="expsum">All examples</summary><div id="expall"></div></details>
   </div>
-</main>
+  <div id="empty" hidden><h1 id="emptyh"></h1><p id="emptyp"></p></div>
+</div></main>
 <script src="demo_data.js"></script>
 <script src="examples_data.js"></script>
 <script>
 const HAS_DATA = typeof DATA !== "undefined";
 const D = HAS_DATA ? DATA : {sets: {}, pins: [], top_k: 20, variant: "isrel"};
-const TITLES = ["BM25 (the candidates)", "ce, spring cross-encoder", "Self-RAG " + (D.variant === "isrel" ? "IsREL" : D.variant)];
+const TITLES = [["BM25", "the candidates"], ["ce", "spring baseline"], ["Self-RAG", (D.variant === "isrel" ? "IsREL" : D.variant) + ", ours"]];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 const delta = Q => Q.n[2] - Q.n[1];
@@ -230,10 +259,8 @@ let ds, cur, pinned = null, status = null, liveRun = 0;
 
 const EXD = typeof EXAMPLES === "undefined" || Array.isArray(EXAMPLES) ? {models: {}, items: []} : EXAMPLES;
 const DSN = {popqa: "PopQA", asqa: "ASQA", scifact: "SciFact", nfcorpus: "NFCorpus"};
-const TASK = {popqa: "long-tail factual question · top 5 Contriever passages from Wikipedia",
-  asqa: "ambiguous question, long answer with citations · top 5 GTR passages from Wikipedia",
-  scifact: "claim to verify, true or false · BM25 top 5 abstracts",
-  nfcorpus: "health question · BM25 top 5 abstracts · no gold answer"};
+const TASK = {popqa: "rare-entity question · 5 Wikipedia passages", asqa: "ambiguous question, long answer · 5 Wikipedia passages",
+  scifact: "claim to verify · 5 abstracts from BM25", nfcorpus: "health question · 5 abstracts from BM25 · no gold answer"};
 const GEN = EXD.items.filter(E => E.gen && E.out.selfrag7b);
 const EXP = Object.values(EXD.items.reduce((m, E) => (E.form && E.out.selfrag7b && ((m[E.pair] ||= {})[E.form] = E), m), {}))
   .filter(p => p.question && p.claim);
@@ -242,11 +269,9 @@ const GROUPS = {ret: ["Retrieval", "No Retrieval", "Continue to Use Evidence"], 
 const TONE = {"Relevant": "good", "Irrelevant": "bad", "Fully supported": "good", "Partially supported": "mid",
   "No support / Contradictory": "bad", "Utility:5": "good", "Utility:4": "good", "Utility:3": "mid", "Utility:2": "bad", "Utility:1": "bad"};
 const TOKEN = /\[(Retrieval|No Retrieval|Continue to Use Evidence|Relevant|Irrelevant|Fully supported|Partially supported|No support \/ Contradictory|Utility:\d)\]/;
-const ROWS = [
-  ["No retrieval", [["Llama2 7B", "llama2", "closed"], ["ChatGPT", "chatgpt", "closed"]]],
-  ["With retrieval: the 5 passages pasted in", [["Llama2 7B + retrieval", "llama2", "rag"], ["Llama2-FT 7B + retrieval"], ["Ret-ChatGPT", "chatgpt", "rag"]]],
-  ["Self-RAG: retrieves on demand, critiques itself", [["Self-RAG 7B", "selfrag7b"], ["Self-RAG 13B", "selfrag13b"]]]];
-const MISSING = {llama2: "not run yet", chatgpt: "not run yet: needs an OpenAI API key", selfrag13b: "not run yet: needs a 10 GB GPU, e.g. Colab"};
+const ROWS = [["Llama2 7B", "llama2", "closed"], ["ChatGPT", "chatgpt", "closed"], ["Llama2 7B + retrieval", "llama2", "rag"],
+  ["Llama2-FT 7B + retrieval"], ["Ret-ChatGPT", "chatgpt", "rag"], ["Self-RAG 7B", "selfrag7b"], ["Self-RAG 13B", "selfrag13b"]];
+const MISSING = {llama2: "not run yet", chatgpt: "needs an OpenAI API key", selfrag13b: "needs a 10 GB GPU"};
 let size = "selfrag7b";
 
 const retrieves = S => S.p_ret > S.threshold;
@@ -296,17 +321,15 @@ function chips(r) {
   return text.split(TOKEN).map((part, j) => {
     if (j % 2 === 0) return esc(part);
     const [g, dist] = r.tokens[n++] || [];
-    const names = GROUPS[g] || [part], p = dist?.[names.indexOf(part)];
+    const names = GROUPS[g] || [part];
     const tip = dist ? names.map((x, k) => `[${x}] ${dist[k].toFixed(2)}`).join("  ") : "";
-    return `<span class="chip ${TONE[part] || ""}" title="${esc(tip)}">${esc(part.replace(":", " "))}${p == null ? "" : " " + p.toFixed(2)}</span>`;
+    return `<span class="chip ${TONE[part] || ""}" title="${esc(tip)}">${esc(part.replace(":", " "))}</span>`;
   }).join("");
 }
 
 function genSummary() {
-  if (!GEN.length) return $("sum").textContent = "The paper's models on PopQA, ASQA, SciFact and NFCorpus, with Self-RAG's reflection tokens. " + NOT_YET;
-  const counts = Object.keys(DSN).map(n => [n, GEN.filter(E => E.ds === n).length]).filter(x => x[1]);
-  $("sum").innerHTML = `${GEN.length} examples precomputed on a GPU: ${counts.map(([n, k]) => `${DSN[n]} ${k}`).join(", ")}. `
-    + `Hero, fail and normal are picked automatically for each dataset; a showcase, not an evaluation.<br>✓ ✗ in the list: Llama2 7B, Llama2 7B + retrieval, Self-RAG 7B.`;
+  $("sum").textContent = GEN.length ? `${GEN.length} precomputed examples. Hero, fail and normal are picked automatically: a showcase, not an evaluation. ✓ ✗: Self-RAG 7B.`
+    : "Precomputed examples: not computed yet.";
 }
 
 function genList() {
@@ -316,8 +339,8 @@ function genList() {
     const xs = GEN.filter(E => E.ds === n && (!f || E.q.toLowerCase().includes(f)))
       .sort((a, b) => (order[TAGS[a.id]] ?? 3) - (order[TAGS[b.id]] ?? 3));
     return xs.length ? `<li class="head">${DSN[n]}</li>` + xs.map(E => `<li data-q="${esc(E.id)}" class="${E.id === cur ? "on" : ""}">`
-      + `<span class="d marks">${[E.out.llama2?.closed.ok, E.out.llama2?.rag.ok, E.out.selfrag7b.final.ok].map(mark).join("")}</span>`
-      + `<span class="t">${TAGS[E.id] ? `<span class="tag ${TAGS[E.id]}">${TAGS[E.id]}</span>` : ""}${esc(E.q)}</span></li>`).join("") : "";
+      + `<span class="d">${mark(E.out.selfrag7b.final.ok)}</span>`
+      + `<span class="t">${TAGS[E.id] ? `<span class="tag ${TAGS[E.id]}">${TAGS[E.id]}</span> ` : ""}${esc(E.q)}</span></li>`).join("") : "";
   }).join("");
 }
 
@@ -325,35 +348,32 @@ const SOURCE = {wikipedia: "passages from a Wikipedia search", scifact: "SciFact
 const writing = `<span class="pending">writing…</span>`;
 
 function liveRows() {
-  const rows = [["Without retrieval", [["Self-RAG 7B, from memory", "selfrag7b", "off"]]], ["Self-RAG", [["Self-RAG 7B", "selfrag7b"]]]];
   const base = [["llama2", "Llama2 7B"], ["chatgpt", "ChatGPT"]].filter(([k]) => status?.[k]);
-  if (base.length) {
-    rows[0][1].unshift(...base.map(([k, n]) => [n, k, "closed"]));
-    rows.splice(1, 0, ["With retrieval: the passages pasted in", base.map(([k, n]) => [n + " + retrieval", k, "rag"])]);
-  }
-  return rows;
+  return [...base.map(([k, n]) => [n, k, "closed"]), ["Self-RAG 7B, from memory", "selfrag7b", "off"],
+    ...base.map(([k, n]) => [n + " + retrieval", k, "rag"]), ["Self-RAG 7B", "selfrag7b"]];
 }
 
 function showGen(E) {
-  const live = E.ds === "live";
-  $("gqid").innerHTML = live ? `Your question · ${E.passages.length} ${SOURCE[E.corpus]} · Self-RAG on ${esc(status.device)}` : `${DSN[E.ds]} · ${TASK[E.ds]}`
-    + (TAGS[E.id] ? `<br><span class="tag ${TAGS[E.id]}">${TAGS[E.id]}</span>${esc(why(E))}` : "");
+  const live = E.ds === "live", missing = [];
+  $("gqid").innerHTML = live ? `Your question · ${E.passages.length} ${SOURCE[E.corpus]} · Self-RAG on ${esc(status.device)}`
+    : `<span>${DSN[E.ds]} · ${TASK[E.ds]}</span>` + (TAGS[E.id] ? `<span class="tag ${TAGS[E.id]}" title="${esc(why(E))}">${TAGS[E.id]}</span>` : "");
   $("gq").textContent = E.q;
-  $("gold").textContent = E.ds === "popqa" ? "Gold answers: " + E.gold.slice(0, 5).join(", ") + (E.gold.length > 5 ? ", …" : "")
-    : E.ds === "asqa" ? `${E.gold.length} readings of the question; gold answers: ` + E.gold.map(g => g.join(" / ")).join("; ")
-    : E.ds === "scifact" ? `Gold verdict: ${E.gold} (SciFact's label)` : "";
-  $("answers").innerHTML = (live ? liveRows() : ROWS).map(([group, rows]) => `<tr class="grp"><th colspan="3">${group}</th></tr>` + rows.map(([name, key, kind]) => {
+  $("gold").textContent = E.ds === "popqa" ? "Gold answer: " + E.gold.slice(0, 5).join(", ") + (E.gold.length > 5 ? ", …" : "")
+    : E.ds === "asqa" ? `${E.gold.length} readings: ` + E.gold.map(g => g.join(" / ")).join("; ")
+    : E.ds === "scifact" ? `Gold verdict: ${E.gold}` : "";
+  $("answers").innerHTML = (live ? liveRows() : ROWS).map(([name, key, kind]) => {
     const o = key && E.out[key], r = o && (kind ? o[kind] : o.final), pending = !r && E.pending?.has(key);
-    const note = !key ? "not released by the authors" : pending || !r ? (pending ? "" : MISSING[key])
-      : key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt : kind ? "" : retrieves(o) ? `kept passage ${o.steps.map(s => s.best + 1).join(", then ")}` : "answered from memory";
+    if (!r && !pending) return missing.push(`${name}, ${key ? MISSING[key] : "not released"}`), "";
+    const note = pending ? "" : key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt
+      : kind ? "" : retrieves(o) ? `kept passage ${o.steps.map(s => s.best + 1).join(", then ")}` : "answered from memory";
     const link = r && !kind && key === size ? ` data-d="${retrieves(o) ? "s0c" + o.steps[0].best : "off"}"` : "";
-    const body = pending ? writing : !r ? "" : key.startsWith("selfrag") ? chips(r) : esc(r.text) || "<i>(empty)</i>";
-    return `<tr class="${key?.startsWith("selfrag") ? "sr" : ""}"${link}><td class="m">${name}<small>${esc(note || "")}</small></td>`
-      + `<td class="txt">${body}</td><td>${r ? badge(E, r.ok) : ""}</td></tr>`;
-  }).join("")).join("");
+    const body = pending ? writing : key.startsWith("selfrag") ? chips(r) : esc(r.text) || "<i>(empty)</i>";
+    return `<div class="model${key.startsWith("selfrag") ? " sr" : ""}"${link}><div class="name">${name}${note ? `<small>${esc(note)}</small>` : ""}</div>`
+      + `<div class="txt">${body}</div><div>${r ? badge(E, r.ok) : ""}</div></div>`;
+  }).join("") + (missing.length ? `<p class="missing">Not shown: ${missing.join(" · ")}</p>` : "");
   if (!E.out[size]) size = "selfrag7b";
   const S = E.out[size];
-  $("sizes").innerHTML = E.out.selfrag13b ? ["selfrag7b", "selfrag13b"].map(k => `<button data-size="${k}" class="${k === size ? "on" : ""}">${k.slice(7).toUpperCase()}</button>`).join("") : " 7B";
+  $("sizes").innerHTML = E.out.selfrag13b ? ["selfrag7b", "selfrag13b"].map(k => `<button data-size="${k}" class="${k === size ? "on" : ""}">${k.slice(7).toUpperCase()}</button>`).join("") : "";
   $("decide").innerHTML = stepOne(E, S);
   $("cands").innerHTML = later(E, S);
 }
@@ -366,17 +386,19 @@ function stepOne(E, S) {
     const k = /^\[(No )?Retrieval\]$/.test(t) ? "key" : "";
     return `<code class="${k}">${esc(JSON.stringify(t).slice(1, -1)) || "␣"}</code><i class="${k}" style="width:${Math.max(1, 100 * p)}%"></i><span class="${k}">${f(p)}</span>`;
   }).join("");
-  return `<div class="explain"><p>Before writing anything, Self-RAG reads the ${["asqa", "scifact"].includes(E.ds) ? "task" : "question"} alone, with no passage:</p>`
+  const memory = `<div class="cand${on || !S.off ? "" : " best"}" data-d="off"><div class="txt">${S.off ? chips(S.off) + " " + badge(E, S.off.ok) : writing}</div></div>`;
+  return `<h3><span class="num">1</span>Retrieve or not?</h3>`
+    + `<p class="sub">P(Retrieval) <b>${r.toFixed(2)}</b> ${on ? ">" : "≤"} ${S.threshold}, the threshold: <b>${on ? `it reads the ${E.passages.length} passages` : "it answers from memory"}</b>.</p>`
+    + `<div class="meter"><i style="width:${100 * r}%"></i><b style="left:${100 * S.threshold}%"></b></div>`
+    + (on ? "" : memory)
+    + `<details><summary>How this number is computed</summary><div class="explain">`
+    + `<p>Before writing anything, Self-RAG reads the ${["asqa", "scifact"].includes(E.ds) ? "task" : "question"} alone, with no passage:</p>`
     + `<code class="prompt">### Instruction:\n${esc(E.inst)}\n\n### Response:\n<b>▮</b></code>`
     + `<p>The first token it would write tells whether it wants passages. Its most likely first tokens, the two retrieval tokens in bold:</p><div class="toks">${bars}</div>`
     + `<p>Self-RAG keeps only those two: P([Retrieval]) / (P([Retrieval]) + P([No Retrieval])) = ${f(S.p_yes)} / (${f(S.p_yes)} + ${f(S.p_no)}) = <b>${r.toFixed(2)}</b>.</p>`
-    + `<div class="meter"><i style="width:${100 * r}%"></i><b style="left:${100 * S.threshold}%"></b></div>`
-    + `<p>It retrieves when this is above the threshold δ = ${S.threshold} (the black line): the paper's adaptive retrieval. δ trades cost for facts: `
-    + `δ = 0 always retrieves, like standard RAG; δ = 1 never does; the paper uses 0.2. Here ${r.toFixed(2)} ${on ? ">" : "≤"} ${S.threshold}: `
-    + `<b>${on ? `it retrieves the ${E.passages.length} passages, step 2.` : "it answers from memory, below; step 2 is shown for comparison only."}</b>`
-    + `${E.ds === "asqa" ? " In a long answer it decides again after each segment, by writing [Retrieval] when it needs passages again." : ""}</p>`
-    + `<div class="cand${on || !S.off ? "" : " best"}" data-d="off"><div class="ptitle">Its answer from memory, with [No Retrieval] written for it${on ? ": not used" : ": used"}</div>`
-    + `<div class="txt">${S.off ? chips(S.off) + " " + badge(E, S.off.ok) : writing}</div></div></div>`;
+    + `<p>It retrieves above the threshold δ = ${S.threshold} (the black line): the paper's adaptive retrieval. δ = 0 always retrieves, like standard RAG; δ = 1 never does; the paper uses 0.2.`
+    + `${E.ds === "asqa" ? " In a long answer it decides again after each segment, by writing [Retrieval] when it needs passages again." : ""}</p></div></details>`
+    + (on ? `<details><summary>Its answer without passages (not used)</summary>${memory}</details>` : "");
 }
 
 function order(values) {
@@ -387,21 +409,21 @@ function order(values) {
 
 function later(E, S) {
   const long = E.ds === "asqa", on = retrieves(S), done = S.final != null;
-  const label = ["popqa", "asqa"].includes(E.ds) ? "contains a gold answer" : "labelled relevant";
+  const label = ["popqa", "asqa"].includes(E.ds) ? "has the answer" : "relevant";
   const ce = E.ce && order(E.ce), sr = E.ce && done && order(S.steps[0].cands.map(c => c.rel));
-  return S.steps.map((st, k) => `<h3 class="step">Step ${k + 2}: ${long ? `segment ${k + 1}, one segment` : "one answer"} per passage, each critiqued by the model itself</h3>`
-    + `<p class="step-sub">${k ? "It ended its last segment with [Retrieval]: the same 5 passages again, after what it has written so far."
-      : `Each row: the model read the ${["asqa", "scifact"].includes(E.ds) ? "task" : "question"} and one passage (click to read it), then wrote everything shown, reflection tokens included. The highest critique score is kept.`
-        + (ce ? ` Next to each title, the passage's rank among the ${E.passages.length} for BM25, the spring cross-encoder (ce) and Self-RAG's [Relevant]: our reranker.` : "")}`
+  return S.steps.map((st, k) => `<h3><span class="num">${k + 2}</span>${long ? `Segment ${k + 1}: one` : "One answer"} per passage, critiqued by itself</h3>`
+    + `<p class="sub">${k ? "It asked for passages again: the same 5, after what it has written so far." : "The highest critique score is kept. Click a passage to read it."}`
     + `${on || k ? "" : " <b>Not used here: Self-RAG did not retrieve.</b>"}</p>`
     + E.passages.map(([title, text], i) => {
       const c = st.cands[i], best = done && i === st.best;
-      return `<div class="cand${best && on ? " best" : ""}" data-d="s${k}c${i}"><div class="ptitle"><span class="pn">${i + 1}</span>${esc(title)}`
-        + (ce ? `<span class="rk">BM25 #${i + 1} · ce #${ce[i]} · Self-RAG #${sr ? sr[i] : "…"}</span>` : "")
-        + (E.labels[i] ? `<span class="lab">${label}</span>` : "") + (best ? `<span class="chosen">highest score${c.more ? ", then asks for more" : ""}</span>` : "") + `</div>`
-        + `<p class="ptext">${esc(text)}</p>` + (c ? `<div class="txt">${chips(c)} ${badge(E, c.ok)}</div>`
-        + `<div class="score">IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ IsUSE ${c.use.toFixed(2)} + fluency ${c.seq.toFixed(2)} = <b>${c.score.toFixed(2)}</b></div>`
-        : `<div class="txt pending">reading this passage…</div>`) + `</div>`;
+      return `<div class="cand${best && on ? " best" : ""}" data-d="s${k}c${i}"><div class="row"><span class="pn">${i + 1}</span><span class="ptitle">${esc(title)}</span>`
+        + (E.labels[i] ? `<span class="lab">${label}</span>` : "") + (best ? `<span class="chosen">kept${c.more ? ", asks for more" : ""}</span>` : "")
+        + `<span class="sc">${c ? c.score.toFixed(2) : ""}</span></div>`
+        + (c ? `<div class="txt">${chips(c)} ${badge(E, c.ok)}</div>` : `<div class="txt pending">reading this passage…</div>`)
+        + `<div class="more"><p>${esc(text)}</p>`
+        + (ce ? `<span class="score">Rank among the ${E.passages.length}: BM25 #${i + 1} · ce #${ce[i]} · Self-RAG #${sr ? sr[i] : "…"}</span>` : "")
+        + (c ? `<span class="score">IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ IsUSE ${c.use.toFixed(2)} + fluency ${c.seq.toFixed(2)} = <b>${c.score.toFixed(2)}</b></span>` : "")
+        + `</div></div>`;
     }).join("")).join("");
 }
 
@@ -417,10 +439,10 @@ async function rank(q, corpus) {
   if (!r.ids.length) return say("No passage found: try other words.");
   const ids = r.ids, s = Object.fromEntries(ids.map((d, i) => [d, [i + 1, r.bm25[i], r.ce[i]]]));
   const Q = {t: q, n: null, g: [], s, docs: r.docs, r: [ids.slice(0, 10), [...ids].sort((a, b) => s[b][2] - s[a][2]).slice(0, 10), ""]};
-  render(Q, `Your query · ${corpus === "wikipedia" ? "Wikipedia search, top" : "BM25 top"} ${ids.length} reranked by ce and by Self-RAG · no relevance labels: judge by reading`);
+  render(Q, `Your query · ${corpus === "wikipedia" ? "Wikipedia search" : "BM25"} top ${ids.length} · no relevance labels, judge by reading`);
   const step = status.device.startsWith("CPU") ? 1 : 4;
   for (let i = 0; i < ids.length; i += step) {
-    Q.r[2] = `<div class="bar"><i style="width:${100 * i / ids.length}%"></i></div>Self-RAG is reading document ${i + 1} of ${ids.length}…`;
+    Q.r[2] = `<div class="bar"><i style="width:${100 * i / ids.length}%"></i></div>Reading document ${i + 1} of ${ids.length}…`;
     $("col2").innerHTML = column(Q, 2);
     say(`Self-RAG is reading document ${i + 1} of ${ids.length}…`);
     const out = await post("api/isrel", {q, passages: ids.slice(i, i + step).map(d => r.docs[d])});
@@ -476,16 +498,15 @@ function expStats(pairs, form) {
           xs.filter(([E, S]) => E.labels[S.steps[0].best]).length / xs.length, judged.length ? judged.filter(([, S]) => S.final.ok).length / judged.length : null];
 }
 
-function expSummary() {
-  if (!EXP.length) return $("sum").textContent = "Self-RAG 7B on the same queries asked as questions and as claims. " + NOT_YET;
+function expAll() {
   const rows = [["All", EXP], ...Object.keys(DSN).map(n => [DSN[n], EXP.filter(p => p.question.ds === n)]).filter(x => x[1].length)];
-  $("sum").innerHTML = `Self-RAG 7B, the same need asked as a question / as a claim (a statement to complete for PopQA), same passages:`
-    + `<table><tr><th></th><th>P(ret)</th><th>IsREL</th><th>kept</th><th>right</th></tr>` + rows.map(([n, ps]) => {
+  $("expsum").textContent = `All ${EXP.length} examples`;
+  $("expall").innerHTML = `<table class="t"><tr><th>Question / claim</th><th>Retrieve?</th><th>IsREL agrees, of 5</th><th>Answer from a labelled passage</th><th>Right</th></tr>`
+    + rows.map(([n, ps]) => {
       const q = expStats(ps, "question"), c = expStats(ps, "claim");
-      return `<tr><td>${n}</td><td>${q[0].toFixed(2)}/${c[0].toFixed(2)}</td><td>${q[1].toFixed(1)}/${c[1].toFixed(1)}</td>`
-        + `<td>${pct(q[2])}/${pct(c[2])}</td><td>${q[3] == null ? "" : pct(q[3]) + "/" + pct(c[3])}</td></tr>`;
-    }).join("") + `</table>P(ret): P(Retrieval). IsREL: passages of 5 where it agrees with the labels. Kept: the kept passage is labelled. `
-    + `Right: the answer has a gold answer. In the list: IsREL, claim minus question.`;
+      return `<tr><td>${n} (${ps.length})</td><td>${q[0].toFixed(2)} / ${c[0].toFixed(2)}</td><td>${q[1].toFixed(1)} / ${c[1].toFixed(1)}</td>`
+        + `<td>${pct(q[2])} / ${pct(c[2])}</td><td>${q[3] == null ? "" : pct(q[3]) + " / " + pct(c[3])}</td></tr>`;
+    }).join("") + `</table><p class="foot">Means over the examples, question / claim (a statement to complete for PopQA). Right: PopQA only.</p>`;
 }
 
 function expList() {
@@ -501,38 +522,39 @@ function expList() {
 }
 
 function showExp(p) {
-  $("eqid").textContent = `Experiment · ${DSN[p.question.ds]} · the same 5 passages, two phrasings · Self-RAG 7B`;
   const popqa = p.question.ds === "popqa";
+  $("eqid").textContent = `Experiment · ${DSN[p.question.ds]} · Self-RAG 7B, the same 5 passages`;
   $("eh").textContent = popqa ? "Question or statement to complete?" : "Question or claim?";
   $("forms").innerHTML = [["question", "As a question"], ["claim", popqa ? "As a statement to complete" : "As a claim"]].map(([f, title]) => {
     const E = p[f], S = E.out.selfrag7b, b = S.steps[0].best;
-    return `<div class="form"><h3>${title}</h3><div class="q">${esc(E.q)}</div>`
-      + `<div class="meter"><i style="width:${100 * S.p_ret}%"></i><b style="left:${100 * S.threshold}%"></b></div>`
-      + `<p>P(Retrieval) <b>${S.p_ret.toFixed(2)}</b>: ${retrieves(S) ? "retrieves" : "answers from memory"}. IsREL agrees with the labels on `
-      + `<b>${agree(E, S)} of 5</b> passages. Its best answer comes from passage ${b + 1}, ${E.labels[b] ? "a labelled one" : "not a labelled one"}.</p>`
+    return `<div class="form"><h4>${title}</h4><div class="q">${esc(E.q)}</div>`
+      + `<div class="stat"><span>Retrieve?</span><div class="meter"><i style="width:${100 * S.p_ret}%"></i><b style="left:${100 * S.threshold}%"></b></div><b>${S.p_ret.toFixed(2)}</b></div>`
+      + `<div class="stat"><span>IsREL agrees with the labels</span><b>${agree(E, S)} of 5</b></div>`
+      + `<div class="stat"><span>Answer from</span><b>passage ${b + 1}${E.labels[b] ? ", labelled" : ""}</b></div>`
       + `<div class="txt">${chips(S.final)} ${badge(E, S.final.ok)}</div></div>`;
   }).join("");
-  const lab = p.question.ds === "popqa" ? "contains the answer" : "labelled relevant";
+  const lab = popqa ? "has the answer" : "relevant";
   const cell = (E, i, k) => {
     const v = E.out.selfrag7b.steps[0].cands[i][k];
-    return `<td class="n${k === "rel" ? ((v > 0.5) === !!E.labels[i] ? " agree" : " miss") : ""}">${v.toFixed(2)}</td>`;
+    return `<td class="${k === "rel" ? ((v > 0.5) === !!E.labels[i] ? "agree" : "miss") : ""}">${v.toFixed(2)}</td>`;
   };
-  $("ptable").innerHTML = `<tr><th>#</th><th>Passage</th><th>Label</th><th>P([Relevant])<br>question</th><th><br>claim</th><th>IsSUP<br>question</th><th><br>claim</th></tr>`
-    + p.question.passages.map(([t], i) => `<tr data-d="p${i}"><td class="n">${i + 1}</td><td>${esc(t)}</td><td>${p.question.labels[i] ? `<span class="lab">${lab}</span>` : ""}</td>`
+  $("ptable").innerHTML = `<tr><th>Passage</th><th>Label</th><th>P([Relevant])<br>question</th><th><br>claim</th><th>IsSUP<br>question</th><th><br>claim</th></tr>`
+    + p.question.passages.map(([t], i) => `<tr data-d="p${i}"><td class="wide">${i + 1}. ${esc(t)}</td><td>${p.question.labels[i] ? `<span class="lab">${lab}</span>` : ""}</td>`
       + cell(p.question, i, "rel") + cell(p.claim, i, "rel") + cell(p.question, i, "sup") + cell(p.claim, i, "sup") + "</tr>").join("");
 }
 
 function summary() {
-  $("tabs").innerHTML = Object.entries(D.sets).map(([k, S]) => `<button data-ds="${k}" class="${k === ds ? "on" : ""}">${S.label}</button>`).join("")
-    + `<button data-ds="gen" class="${ds === "gen" ? "on" : ""}">Generation</button><button data-ds="exp" class="${ds === "exp" ? "on" : ""}">Experiment</button>`;
+  $("tabs").innerHTML = [...Object.entries(D.sets).map(([k, S]) => [k, S.label]), ["gen", "Generation"], ["exp", "Experiment"]]
+    .map(([k, n]) => `<button data-ds="${k}" class="${k === ds ? "on" : ""}">${n}</button>`).join("");
   if (ds === "gen") return genSummary();
-  if (ds === "exp") return expSummary();
-  if (ds === "live") return $("sum").textContent = "Your question. Pick a tab to go back to the test queries and examples.";
+  if (ds === "exp") return $("sum").textContent = EXP.length ? "The same need asked as a question and as a claim. ±: passages where IsREL agrees with the labels, claim minus question."
+    : "Question or claim: not computed yet.";
+  if (ds === "live") return $("sum").textContent = "Your question. Pick a tab to go back to the examples.";
   const Qs = Object.values(D.sets[ds].q);
   const mean = s => (Qs.reduce((a, Q) => a + Q.n[s], 0) / Qs.length).toFixed(3);
   const count = c => Qs.filter(Q => sign(delta(Q)) === c).length;
-  $("sum").innerHTML = `${Qs.length} test queries, mean nDCG@10: BM25 ${mean(0)}, ce ${mean(1)}, <b>Self-RAG ${mean(2)}</b><br>`
-    + `Self-RAG vs ce: <span class="up">${count("up")} better</span>, ${count("zero")} tied, <span class="down">${count("down")} worse</span>`;
+  $("sum").innerHTML = `${Qs.length} test queries, mean nDCG@10<br>BM25 ${mean(0)} · ce ${mean(1)} · <b>Self-RAG ${mean(2)}</b><br>`
+    + `vs ce: <span class="up">${count("up")} better</span> · ${count("zero")} tied · <span class="down">${count("down")} worse</span>`;
 }
 
 function list() {
@@ -548,29 +570,31 @@ function list() {
 
 function card(Q, d, s, g) {
   const [title, text] = Q.docs[d], [bmRank, bm, ce, prel, sup] = Q.s[d];
-  const meta = s === 0 ? (bm == null ? `Wikipedia #${bmRank}` : `score ${bm.toFixed(1)}`) : `${bm == null ? "Wikipedia" : "BM25"} #${bmRank} · `
-    + (s === 1 ? `score ${ce.toFixed(2)}` : `P(Relevant) ${prel.toFixed(3)}` + (sup == null ? "" : ` · IsSUP ${sup.toFixed(2)}`));
+  const meta = s === 0 ? (bm == null ? `Wikipedia #${bmRank}` : `BM25 score ${bm.toFixed(1)}`) : `${bm == null ? "Wikipedia" : "BM25"} #${bmRank} · `
+    + (s === 1 ? `ce score ${ce.toFixed(2)}` : `P(Relevant) ${prel.toFixed(3)}` + (sup == null ? "" : ` · IsSUP ${sup.toFixed(2)}`));
   const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc((title + " " + text).slice(0, 90))}…&lt;/paragraph&gt;</code>`
     + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b> against [Irrelevant] ${(1 - prel).toFixed(3)}</span>`
     + (sup == null ? "" : `<span>IsSUP ${sup.toFixed(2)}: the query written as the answer, then P([Fully supported]) + ½ P([Partially supported])</span>`) + `</div>`;
-  return `<li class="doc${g ? " g" + g : ""}" data-d="${esc(d)}"><b>${esc(title || "(untitled)")}</b><p>${esc(text)}</p>${why}`
-    + `<small>${meta}${g ? ` · <i>${g > 1 ? "highly relevant" : "relevant"}</i>` : ""}</small></li>`;
+  return `<li class="doc${g ? " g" + g : ""}" data-d="${esc(d)}"><b>${esc(title || "(untitled)")}</b>`
+    + `<div class="more"><p>${esc(text)}</p><small>${meta}${g ? ` · ${g > 1 ? "highly relevant" : "relevant"}` : ""}</small>${why}</div></li>`;
 }
 
 function column(Q, s) {
-  const grade = Object.fromEntries(Q.g.map(g => [g[0], g[1]])), docs = Q.r[s];
-  return `<h2><span>${TITLES[s]}</span>${Q.n ? `<span class="n">nDCG@10 <b>${Q.n[s].toFixed(2)}</b></span>` : ""}</h2>`
+  const grade = Object.fromEntries(Q.g.map(g => [g[0], g[1]])), docs = Q.r[s], [t, sub] = TITLES[s];
+  return `<h2><span>${t}<small>${sub}</small></span>${Q.n ? `<span class="n"><b>${Q.n[s].toFixed(2)}</b><small>nDCG@10</small></span>` : ""}</h2>`
     + (Array.isArray(docs) ? `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d])).join("")}</ol>` : `<div class="wait">${docs}</div>`);
 }
 
 function relevant(Q, all) {
-  if (!Q.g.length) return $("rel").innerHTML = "";
-  const shown = all ? Q.g : Q.g.slice(0, 3);
-  const rows = shown.map(([d, , r]) => `<tr data-d="${esc(d)}"><td>${esc(Q.docs[d][0] || d)}</td>`
+  $("reld").hidden = !Q.g.length;
+  if (!Q.g.length) return;
+  const shown = all ? Q.g : Q.g.slice(0, 10);
+  $("relsum").textContent = `Where the ${Q.g.length} relevant document${Q.g.length > 1 ? "s" : ""} land`;
+  const rows = shown.map(([d, , r]) => `<tr data-d="${esc(d)}"><td class="wide">${esc(Q.docs[d][0] || d)}</td>`
     + r.map(x => `<td class="${x == null ? "out" : x <= 10 ? "in" : ""}">${x ?? "—"}</td>`).join("") + "</tr>").join("");
-  const more = Q.g.length > 3 && !all ? `<button id="more">all ${Q.g.length}</button>` : "";
-  const out = `<p class="foot">Below BM25 rank ${D.top_k}, the rerankers keep BM25's order${shown.some(g => g[2][0] == null) ? "; — : not in the BM25 top 100" : ""}.</p>`;
-  $("rel").innerHTML = `<table><tr><th>Relevant documents: ${Q.g.length}${more}</th><th>BM25</th><th>ce</th><th>Self-RAG</th></tr>${rows}</table>${out}`;
+  const more = Q.g.length > shown.length ? `<button id="more">all ${Q.g.length}</button>` : "";
+  $("rel").innerHTML = `<table class="t"><tr><th>Document${more}</th><th>BM25</th><th>ce</th><th>Self-RAG</th></tr>${rows}</table>`
+    + `<p class="foot">Rank in each system; bold: in its top 10. Below BM25 rank ${D.top_k}, the rerankers keep BM25's order${shown.some(g => g[2][0] == null) ? "; —: not in the BM25 top 100" : ""}.</p>`;
 }
 
 function render(Q, head) {
@@ -585,7 +609,8 @@ const NOT_YET = "Not computed yet: examples.py computes them, on a GPU in about 
   + "Meanwhile, ask your own question in the box above.";
 
 function setMode(mode) {
-  $("rerank").hidden = $("pins").hidden = $("help-rank").hidden = mode !== "rank";
+  $("rerank").hidden = $("help-rank").hidden = mode !== "rank";
+  $("pins").hidden = mode !== "rank";
   $("gen").hidden = $("help-gen").hidden = mode !== "gen";
   $("exp").hidden = $("help-exp").hidden = mode !== "exp";
   $("empty").hidden = mode !== "empty";
@@ -606,10 +631,10 @@ function show(name, id) {
   if (mode === "gen" && !GEN.length) empty("Precomputed answers");
   else if (mode === "exp" && !EXP.length) empty("Question or claim?");
   else if (mode === "gen") showGen(GEN.find(E => E.id === id) || GEN[0]);
-  else if (mode === "exp") showExp(EXP.find(p => p.question.pair === id));
+  else if (mode === "exp") { showExp(EXP.find(p => p.question.pair === id)); expAll(); }
   else {
     const S = D.sets[ds], Q = {...S.q[id], docs: S.docs}, x = delta(Q);
-    render(Q, `${S.label} · test query ${esc(id)} · Self-RAG vs ce <span class="pill ${sign(x)}">${fmt(x)}</span>`);
+    render(Q, `${S.label} · query ${esc(id)} · Self-RAG vs ce <span class="pill ${sign(x)}">${fmt(x)}</span>`);
   }
   list();
   document.querySelector("#list li.on")?.scrollIntoView({block: "nearest"});
@@ -646,7 +671,7 @@ $("pins").onclick = e => { const b = e.target.closest("button"); if (b) show(b.d
 $("sizes").onclick = e => { const b = e.target.closest("button"); if (b && cur) { size = b.dataset.size; showGen(GEN.find(E => E.id === cur)); } };
 $("list").onclick = e => { const li = e.target.closest("li[data-q]"); if (li) show(ds, li.dataset.q); };
 $("side").onclick = () => document.body.classList.toggle("wide");
-$("help-btn").onclick = () => $("help").hidden = !$("help").hidden;
+$("help-btn").onclick = () => $("help-btn").classList.toggle("on", !($("help").hidden = !$("help").hidden));
 $("find").oninput = list;
 $("find").onkeydown = e => {
   const first = $("list").querySelector("li[data-q]");
@@ -675,13 +700,15 @@ else if (name === "exp" && EXP.some(p => p.question.pair === id)) show("exp", id
 else if (D.sets[name]?.q[id]) show(name, id);
 else if (HAS_DATA) show(...D.pins[0]);
 else if (GEN.length) show("gen", GEN[0].id);
-else setMode("none");
+else { summary(); setMode("none"); }
+const box = [$("q"), ...$("ask").querySelectorAll("button")];
+box.forEach(el => el.disabled = true);
 (location.protocol === "file:" ? Promise.resolve(null) : fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null)).then(st => {
   status = st;
-  $("q").disabled = $("ask").querySelector("button").disabled = !st;
-  $("askstatus").textContent = st ? `Self-RAG 7B on ${st.device}. Answer: it writes an answer step by step${st.device.startsWith("CPU") ? " (about a minute here)" : ""}. `
-    + `Rank: BM25, ce and Self-RAG reorder the top ${st.device.startsWith("CPU") ? 10 : 20} side by side.`
-    : "To ask your own question, start the demo with: python pairs/19-self-rag/live.py";
+  box.forEach(el => el.disabled = !st);
+  const cpu = st?.device.startsWith("CPU");
+  $("askstatus").textContent = st ? `Self-RAG 7B on ${st.device}${cpu ? ": an answer takes about a minute, a ranking about three" : ""}.`
+    : "To ask your own question, start the demo with python pairs/19-self-rag/live.py";
   if (st) $("q").focus();
 });
 </script>
