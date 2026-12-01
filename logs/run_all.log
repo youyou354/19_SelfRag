@@ -15,3 +15,10 @@ Tue 06:59  done    score-top20
 Tue 06:59  pushed  score-top20
 Tue 06:59  start   popqa
 Tue 07:00  FAILED  popqa (exit 1), see pairs\19-self-rag\logs\popqa.err
+Tue 07:00  pushed  popqa
+Tue 07:00  start   reranker-top100
+Tue 11:52  Python: C:\Users\Asus\anaconda3\envs\selfrag\python.exe
+Tue 11:52  installing packages (a few silent minutes)
+Tue 11:53  GPU: NVIDIA GeForce RTX 4050 Laptop GPU. Each step writes to C:\Users\Asus\ir2\ir2-testbed\pairs\19-self-rag\logs; this window shows its latest progress line every minute.
+Tue 11:53  start   popqa-100
+Tue 12:27  done    popqa-100
