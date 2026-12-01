@@ -1,6 +1,6 @@
 # Whole GPU run of pair 19, unattended: setup, then PopQA and ASQA in growing slices, results pushed after each step.
 # From the testbed root: powershell -NoProfile -ExecutionPolicy Bypass -File pairs\19-self-rag\run_all.ps1
-# Run it again to continue after any stop. Logs in pairs\19-self-rag\logs\
+# Run it again to continue after any stop: finished steps are skipped. Logs in pairs\19-self-rag\logs\
 # -UseActivePython: use the active environment (e.g. a new conda env) instead of .venv; a PyTorch already there is left as it is
 
 param([switch]$UseActivePython)
@@ -20,6 +20,7 @@ function Log($msg) {
 }
 
 function Run($name, $arguments, $dir = ".") {
+    if (Select-String -Quiet "done    $name`$" "$logs\run_all.log" -ErrorAction SilentlyContinue) { return }
     Log "start   $name"
     $p = Start-Process $py -ArgumentList $arguments -WorkingDirectory $dir -NoNewWindow -PassThru `
         -RedirectStandardOutput "$logs\$name.out" -RedirectStandardError "$logs\$name.err"
@@ -95,4 +96,6 @@ Run "examples" "$pair\examples.py --models llama2 selfrag7b"
 foreach ($n in 200, 300) { Notebook "asqa-$n" asqa.ipynb $n }
 foreach ($n in 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1399) { Notebook "popqa-$n" reproduce.ipynb $n }
 foreach ($n in 400, 500, 600, 700, 800, 900, 948) { Notebook "asqa-$n" asqa.ipynb $n }
+Run "asqa-citations" "-m IPython --no-banner asqa_citations.ipynb" $pair
+Run "ci" "$pair\ci.py"
 Log "all steps finished"
