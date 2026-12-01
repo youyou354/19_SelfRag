@@ -10,5 +10,7 @@ python pairs/19-self-rag/method.py
 python testbed.py score pairs/19-self-rag/runs --method "Self-RAG IsREL (llama2-7b 4-bit), BM25 top-100" --pair 19-self-rag --against ce
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/reproduce.ipynb
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/asqa.ipynb
-python pairs/19-self-rag/method.py --show scifact <query id>
+python pairs/19-self-rag/demo.py
 ```
+
+`demo.py` writes `demo_data.js` from the cached scores; `demo.html` then shows the live demo offline in a browser (see `demo.md`).

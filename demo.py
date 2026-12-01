@@ -1,0 +1,53 @@
+"""Data of the live demo: BM25, the spring cross-encoder (ce) and Self-RAG side by side on every test query.
+Writes demo_data.js; demo.html then opens offline in any browser. From the testbed root, after method.py:
+python pairs/19-self-rag/demo.py [--top-k 100] [--pins scifact:QID nfcorpus:QID ...]   (hero, failure, backups)"""
+import argparse, json, math
+from method import HERE, DATASETS, VARIANTS, systems, ranking, testbed
+
+TOP, SNIPPET = 10, 400
+LABELS = {"scifact": "SciFact", "nfcorpus": "NFCorpus"}
+
+
+def dataset(name, args):
+    corpus = testbed.load(name)[0]
+    queries, qrels, _, qids, runs = systems(name, args)
+    cache = json.load(open(HERE / "cache" / f"{name}.json"))
+    bm25, ce = testbed.baseline_run(name, "bm25"), testbed.baseline_run(name, "ce")
+    shown = ["bm25", "ce", args.variant]
+    ndcg = [testbed.score_run(runs[s], name)[1] for s in shown]
+    out, docs = {}, {}
+    for i, q in enumerate(qids):
+        lists = [ranking(runs[s], q) for s in shown]
+        pos = [{d: r for r, d in enumerate(l, 1)} for l in lists]
+        rel = sorted((d for d, g in qrels[q].items() if g > 0), key=lambda d: min(p.get(d, 1e9) for p in pos))
+        top = {d for l in lists for d in l[:TOP]}
+        docs |= {d: [corpus[d]["title"]] for d in rel if d not in docs}
+        docs |= {d: [corpus[d]["title"], corpus[d]["text"][:SNIPPET]] for d in top}
+        isrel = {d: cache[f"{q} {d}"] for d in top}
+        out[q] = {"t": queries[q], "n": [round(float(x[i]), 3) for x in ndcg], "r": [l[:TOP] for l in lists],
+                  "s": {d: [pos[0][d], round(bm25[q][d], 1), round(ce[q][d], 2),
+                            round(1 / (1 + math.exp(-isrel[d][0])), 3), round(isrel[d][1], 3)] for d in top},
+                  "g": [[d, qrels[q][d], [p.get(d) for p in pos]] for d in rel]}
+    return {"label": LABELS[name], "q": out, "docs": docs}
+
+
+def main(args):
+    sets = {name: dataset(name, args) for name in DATASETS}
+    deltas = sorted((q["n"][2] - q["n"][1], name, qid) for name, s in sets.items() for qid, q in s["q"].items())
+    for label, rows in (("hero", deltas[:-6:-1]), ("failure", deltas[:5])):
+        print(f"{label} candidates, nDCG@10 Self-RAG - ce:")
+        for d, name, q in rows:
+            print(f"  {d:+.2f}  {name}:{q}  {sets[name]['q'][q]['t']}")
+    pins = [p.split(":", 1) for p in args.pins] or [deltas[-1][1:], deltas[0][1:]]
+    data = {"top_k": args.top_k, "variant": args.variant, "pins": pins, "sets": sets}
+    (HERE / "demo_data.js").write_text("const DATA = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
+    print("open", HERE / "demo.html")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--top-k", type=int, default=100)
+    p.add_argument("--variant", choices=VARIANTS, default="isrel")
+    p.add_argument("--pins", nargs="*", default=[], metavar="DATASET:QID")
+    p.set_defaults(queries=None, batch=8)
+    main(p.parse_args())
