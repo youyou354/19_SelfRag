@@ -1,4 +1,4 @@
-# Whole GPU run of pair 19, unattended: setup, reranker, PopQA, ASQA, results pushed after each step.
+# Whole GPU run of pair 19, unattended: setup, then PopQA and ASQA in growing slices, results pushed after each step.
 # From the testbed root: powershell -NoProfile -ExecutionPolicy Bypass -File pairs\19-self-rag\run_all.ps1
 # Run it again to continue after any stop. Logs in pairs\19-self-rag\logs\
 # -UseActivePython: use the active environment (e.g. a new conda env) instead of .venv; a PyTorch already there is left as it is
@@ -7,9 +7,11 @@ param([switch]$UseActivePython)
 $ErrorActionPreference = "Continue"
 $pair = "pairs\19-self-rag"
 $logs = "$pair\logs"
-New-Item -ItemType Directory -Force $logs | Out-Null
+$logs = (New-Item -ItemType Directory -Force "$pair\logs").FullName
 $env:PYTHONUTF8 = "1"
+$env:PYTHONUNBUFFERED = "1"
 $env:TQDM_MININTERVAL = "60"
+$env:TQDM_ASCII = " #"
 
 function Log($msg) {
     $line = "$(Get-Date -Format 'ddd HH:mm')  $msg"
@@ -17,16 +19,16 @@ function Log($msg) {
     Add-Content "$logs\run_all.log" $line
 }
 
-function Run($name, $arguments) {
+function Run($name, $arguments, $dir = ".") {
     Log "start   $name"
-    $p = Start-Process $py -ArgumentList $arguments -NoNewWindow -PassThru `
+    $p = Start-Process $py -ArgumentList $arguments -WorkingDirectory $dir -NoNewWindow -PassThru `
         -RedirectStandardOutput "$logs\$name.out" -RedirectStandardError "$logs\$name.err"
     $null = $p.Handle
     while (-not $p.WaitForExit(60000)) {
         $last = Get-Content "$logs\$name.err" -Tail 1 -ErrorAction SilentlyContinue
         if ($last) { Write-Host "            $last" }
     }
-    if ($p.ExitCode -eq 0) { Log "done    $name" } else { Log "FAILED  $name (exit $($p.ExitCode)), see $logs\$name.err" }
+    if ($p.ExitCode -eq 0) { Log "done    $name" } else { Log "FAILED  $name (exit $($p.ExitCode)), see $logs\$name.out and .err" }
     git -C $pair add -A 2>&1 | Out-Null
     git -C $pair commit -q -m "GPU run: $name" 2>&1 | Out-Null
     git -C $pair push -q 2>&1 | Out-Null
@@ -82,11 +84,16 @@ if ($LASTEXITCODE -ne 0) {
 }
 Log "GPU: $gpu. Each step writes to $logs; this window shows its latest progress line every minute."
 
-# steps
-$notebook = "-m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 --ExecutePreprocessor.startup_timeout=600"
-Run "reranker" "$pair\method.py"
-Run "score" "testbed.py score $pair\runs --method `"Self-RAG IsREL (llama2-7b 4-bit), BM25 top-20`" --pair 19-self-rag --against ce"
+# steps: the notebooks run in IPython (no Jupyter kernel) on the first N questions; each slice continues the previous one
+function Notebook($name, $file, $n) {
+    $env:N = $n
+    Run $name "-m IPython --no-banner $file" $pair
+}
+Notebook "popqa-100" reproduce.ipynb 100
+Notebook "popqa-300" reproduce.ipynb 300
+Notebook "asqa-100" asqa.ipynb 100
 Run "examples" "$pair\examples.py"
-Run "popqa" "$notebook $pair\reproduce.ipynb"
-Run "asqa" "$notebook $pair\asqa.ipynb"
+Notebook "asqa-300" asqa.ipynb 300
+Notebook "popqa-all" reproduce.ipynb 1399
+Notebook "asqa-all" asqa.ipynb 948
 Log "all steps finished"
