@@ -1,6 +1,6 @@
 """The demo, from the testbed root: python pairs/19-self-rag/live.py   (opens http://localhost:8000)
 Ask any question: BM25 (or a Wikipedia search) finds 5 passages, the spring cross-encoder scores them, and Self-RAG 7B
-answers step by step. On a CUDA GPU it uses the 4-bit model on 5 passages; on a CPU, llama.cpp and a 4-bit GGUF copy
+answers step by step. Or rank: the BM25 top 20 (10 on a CPU) reordered by ce and by Self-RAG's [Relevant], side by side. On a CUDA GPU it uses the 4-bit model on 5 passages; on a CPU, llama.cpp and a 4-bit GGUF copy
 (4 GB, downloaded once; pip install llama-cpp-python==0.3.2 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu)
 on 3 passages, about a minute per question. --llama2 adds the Llama2 7B baselines on a GPU with about 10 GB; ChatGPT answers too when
 OPENAI_API_KEY is set and openai is installed. The precomputed tabs work without the server: open demo.html."""
@@ -27,10 +27,10 @@ def preprocessor():
     return lambda t: [porter.stem(x) for x in analyze(t) if x not in sw]
 
 
-def wikipedia(q):
-    """The first 5 Wikipedia search results for q, introductions only."""
-    params = urllib.parse.urlencode({"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": K, "prop": "extracts",
-                                     "exintro": 1, "explaintext": 1, "exlimit": K, "format": "json"})
+def wikipedia(q, n=K):
+    """The first n Wikipedia search results for q, introductions only."""
+    params = urllib.parse.urlencode({"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": n, "prop": "extracts",
+                                     "exintro": 1, "explaintext": 1, "exlimit": n, "format": "json"})
     req = urllib.request.Request("https://en.wikipedia.org/w/api.php?" + params, headers={"User-Agent": "ir2-selfrag-demo/1.0"})
     with urllib.request.urlopen(req, timeout=15) as r:
         pages = json.load(r).get("query", {}).get("pages", {}).values()
@@ -49,8 +49,8 @@ def main(args):
                        "bm25": BM25Okapi([preprocess(t) for t in testbed.doc_texts(corpus)], k1=1.2, b=0.75)}
     ce = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device=testbed.device())
     gpu = torch.cuda.is_available()
-    sr, k = SelfRAG(GPU(*load_model()) if gpu else CPU()), K if gpu else 3
-    llama = load_model(LOCAL["llama2"]) if gpu and args.llama2 else None
+    sr, k, depth = SelfRAG(GPU(*load_model()) if gpu else CPU()), K if gpu else 3, 20 if gpu else 10
+    llama = GPU(*load_model(LOCAL["llama2"])) if gpu and args.llama2 else None
     chat = None
     if os.environ.get("OPENAI_API_KEY") and importlib.util.find_spec("openai"):
         from openai import OpenAI
@@ -86,12 +86,29 @@ def main(args):
     def base(q, passages):
         out = {}
         if llama:
-            out["llama2"] = dict(zip(("closed", "rag"), (answer({}, t) for t in baselines(*llama, q, passages))))
+            out["llama2"] = dict(zip(("closed", "rag"), (answer({}, t) for t in baselines(llama, q, passages))))
         if chat:
             out["chatgpt"] = {k: answer({}, ask_chatgpt(chat, args.openai_model, p)) for k, p in (("closed", base_prompt(q)), ("rag", base_prompt(q, passages)))}
         return out
 
-    routes = {"/api/ask": ask, "/api/off": off, "/api/cand": cand, "/api/base": base}
+    @timed
+    def rank(q, corpus):
+        if corpus == "wikipedia":
+            docs = {t: [t, x] for t, x in wikipedia(q, depth)}
+            ids, bm = list(docs), [None] * len(docs)
+        else:
+            s = index[corpus]["bm25"].get_scores(preprocess(q))
+            top = np.argsort(-s, kind="stable")[:depth]
+            ids, bm = [index[corpus]["ids"][j] for j in top], s[top].tolist()
+            docs = {index[corpus]["ids"][j]: index[corpus]["docs"][j] for j in top}
+        c = ce.predict([[q, docs[d][0] + " " + docs[d][1]] for d in ids], show_progress_bar=False).tolist() if ids else []
+        return {"ids": ids, "bm25": bm, "ce": c, "docs": docs}
+
+    @timed
+    def isrel(q, passages):
+        return {"scores": [sr.relevance(q, p) for p in passages]}
+
+    routes = {"/api/ask": ask, "/api/off": off, "/api/cand": cand, "/api/base": base, "/api/rank": rank, "/api/isrel": isrel}
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):

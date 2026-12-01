@@ -3,7 +3,7 @@ ASQA, SciFact and NFCorpus: Llama2 7B and ChatGPT without and with the 5 passage
 prompts), and Self-RAG 7B and 13B, whose reflection tokens are kept with their probabilities. The experiment asks
 Self-RAG 7B the same thing as a question and as a statement. demo.html shows both, and live.py reuses the
 Self-RAG steps for live questions. From the testbed root:
-python pairs/19-self-rag/examples.py --models llama2 selfrag7b    (GPU; about 3 h on a 6 GB laptop GPU)
+python pairs/19-self-rag/examples.py --models llama2 selfrag7b    (GPU, or a CPU through llama.cpp: much slower)
 python pairs/19-self-rag/examples.py --models selfrag13b          (GPU with 10 GB or more, e.g. a Colab T4)
 python pairs/19-self-rag/examples.py --models chatgpt             (no GPU: pip install openai, set OPENAI_API_KEY)
 Each model has its cache in cache/examples/: the parts can run on different machines, a rerun continues, and every run
@@ -14,7 +14,8 @@ import torch
 from transformers import StoppingCriteria, StoppingCriteriaList
 from method import HERE, save, ranking, testbed, load_model
 
-GGUF = ("QuantFactory/selfrag_llama2_7b-GGUF", "selfrag_llama2_7b.Q4_K_M.gguf")
+GGUF = {"selfrag7b": ("QuantFactory/selfrag_llama2_7b-GGUF", "selfrag_llama2_7b.Q4_K_M.gguf"),
+        "llama2": ("TheBloke/Llama-2-7B-GGUF", "llama-2-7b.Q4_K_M.gguf")}
 LOCAL = {"llama2": "NousResearch/Llama-2-7b-hf", "selfrag7b": "selfrag/selfrag_llama2_7b", "selfrag13b": "selfrag/selfrag_llama2_13b"}
 POOL = {"popqa": 12, "asqa": 6, "scifact": 12}
 K, THRESHOLD, WORDS, SEGMENTS = 5, 0.2, 150, 3
@@ -178,10 +179,9 @@ def generate(tok, model, prompts, batch, max_new, stop=None):
     return out
 
 
-def baselines(tok, model, inst, passages, max_new=100, batch=2):
+def baselines(lm, inst, passages, max_new=100, batch=2):
     """A plain model without and with the passages pasted in."""
-    res = generate(tok, model, [base_prompt(inst), base_prompt(inst, passages)], batch, max_new)
-    return [tok.decode(ids, skip_special_tokens=True) for ids, _, _ in res]
+    return [lm.decode(ids) for ids, _, _ in lm.generate([base_prompt(inst), base_prompt(inst, passages)], batch, max_new)]
 
 
 def ask_chatgpt(client, model, prompt, max_new=100):
@@ -220,12 +220,12 @@ class GPU:
 class CPU(GPU):
     """The same on a CPU, with llama.cpp and the 4-bit GGUF copy of the model."""
 
-    def __init__(self):
+    def __init__(self, key="selfrag7b"):
         import llama_cpp
         from huggingface_hub import hf_hub_download
         n = os.cpu_count()
         self.cpp = llama_cpp
-        self.llm = llama_cpp.Llama(model_path=hf_hub_download(*GGUF), n_ctx=2048, n_threads=n, n_threads_batch=n, verbose=False)
+        self.llm = llama_cpp.Llama(model_path=hf_hub_download(*GGUF[key]), n_ctx=2048, n_threads=n, n_threads_batch=n, verbose=False)
 
     def index(self, ids):
         return np.array(ids)
@@ -306,6 +306,12 @@ class SelfRAG:
         return {"text": self.lm.decode(gen).replace("</s>", "").strip(), "tokens": tokens,
                 "seq": seq, **s, "score": seq + s["rel"] + s["sup"] + 0.5 * s["use"]}
 
+    def relevance(self, q, passage):
+        """P([Relevant]) against P([Irrelevant]) right after the passage: the reranker's IsREL."""
+        p = self.lm.next_probs(self.head(q) + f"[Retrieval]<paragraph>{passage[0]}\n{passage[1]}</paragraph>")
+        rel, irr = (float(p[t]) for t in self.lm.token_ids(GROUPS["rel"]))
+        return rel / (rel + irr)
+
     def off(self, inst, max_new=100):
         """The answer from memory, with [No Retrieval] written for it."""
         return self.critique(*self.lm.generate([self.head(inst) + "[No Retrieval]"], 1, max_new)[0][:2])
@@ -317,10 +323,19 @@ class SelfRAG:
         return [self.critique(g, probs) | {"more": stopped} for g, probs, stopped in res]
 
 
+def backend(key):
+    """The 4-bit model on a CUDA GPU, else its GGUF copy on the CPU (llama.cpp)."""
+    if torch.cuda.is_available():
+        return GPU(*load_model(LOCAL[key]))
+    if key not in GGUF:
+        raise SystemExit(f"{key} needs a CUDA GPU")
+    return CPU(key)
+
+
 def run_base(key, todo, done, args):
-    tok, model = load_model(LOCAL[key])
+    lm = backend(key)
     for it in todo:
-        texts = baselines(tok, model, it["inst"], it["passages"], 300 if it["ds"] == "asqa" else 100, args.batch)
+        texts = baselines(lm, it["inst"], it["passages"], 300 if it["ds"] == "asqa" else 100, args.batch)
         done(it, {k: answer(it, t) for k, t in zip(("closed", "rag"), texts)})
 
 
@@ -334,7 +349,7 @@ def run_chatgpt(key, todo, done, args):
 
 
 def run_selfrag(key, todo, done, args):
-    sr = SelfRAG(GPU(*load_model(LOCAL[key])))
+    sr = SelfRAG(backend(key))
     for it in todo:
         long = it["ds"] == "asqa"
         first, off = sr.first(it["inst"]), sr.off(it["inst"], 300 if long else 100)
@@ -374,8 +389,9 @@ def main(args):
     save(items, path)
     for key in args.models:
         cpath = DIR / f"{key}.json"
-        cache = json.load(open(cpath)) if cpath.exists() else {"_name": args.openai_model if key == "chatgpt" else LOCAL[key]}
-        todo = [it for it in items if it["id"] not in cache and (it.get("gen") or key == "selfrag7b")]
+        name = args.openai_model if key == "chatgpt" else LOCAL[key] + ("" if torch.cuda.is_available() else " (GGUF Q4_K_M, llama.cpp on CPU)")
+        cache = json.load(open(cpath)) if cpath.exists() else {"_name": name}
+        todo = sorted((it for it in items if it["id"] not in cache and (it.get("gen") or key == "selfrag7b")), key=lambda it: it["ds"] == "asqa")
 
         def done(it, out):
             cache[it["id"]] = out
