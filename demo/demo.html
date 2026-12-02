@@ -174,6 +174,12 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .path i{font-style:normal;color:var(--faint)}
 .path b{color:var(--ink)}
 #replay{margin-left:12px;color:var(--accent)}
+.stack{display:inline-flex;flex:none;width:88px;height:6px;background:var(--line);border-radius:3px;overflow:hidden;transform-origin:left}
+.stack i{display:block;height:100%}
+.key{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:12px;color:var(--muted)}
+.key i{width:8px;height:8px;margin-left:6px;border-radius:2px}
+.k-f{background:var(--faint)}.k-r{background:var(--rel)}.k-s{background:var(--accent)}.k-u{background:var(--mid)}
+.doc .val{float:right;margin-left:8px;font-size:11.5px;line-height:1.6;color:var(--faint);font-variant-numeric:tabular-nums}
 @media (max-width:900px){header{gap:14px;padding:0 16px}main{padding:20px 16px 60px}#ask{flex-wrap:wrap;border-radius:16px}#cols,.forms{grid-template-columns:1fr}.model{grid-template-columns:1fr;gap:4px}.model>:last-child{text-align:left}#help dl{grid-template-columns:1fr}#nav{flex-wrap:wrap}#where{order:5;flex-basis:100%;margin:6px 0 0}}
 </style>
 </head>
@@ -501,7 +507,7 @@ function liveRows() {
 function showGen(E) {
   const live = E.ds === "live", missing = [];
   if (live) nav(`Your question · ${E.passages.length} ${SOURCE[E.corpus]}`, false);
-  else nav(datasets(E.ds), true);
+  else nav(datasets(E.ds) + REPLAY, true);
   $("gq").textContent = E.q;
   $("gold").textContent = E.ds === "popqa" ? "Gold: " + E.gold.slice(0, 4).join(", ") + (E.gold.length > 4 ? ", …" : "")
     : E.ds === "asqa" ? "Gold: " + E.gold.map(g => g[0]).join("; ") : E.ds === "scifact" ? `Gold: ${E.gold}` : "";
@@ -550,17 +556,21 @@ function order(values) {
   return rank;
 }
 
+const KEY = `<span class="key">score =<i class="k-f"></i>fluency<i class="k-r"></i>IsREL<i class="k-s"></i>IsSUP<i class="k-u"></i>½ IsUSE</span>`;
+const bar = c => `<span class="stack" title="fluency ${c.seq.toFixed(2)} + IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ IsUSE ${(c.use / 2).toFixed(2)}">`
+  + [["f", c.seq], ["r", c.rel], ["s", c.sup], ["u", Math.max(0, c.use) / 2]].map(([k, v]) => `<i class="k-${k}" style="width:${100 * v / 3.5}%"></i>`).join("") + "</span>";
+
 function later(E, S) {
   const long = E.ds === "asqa", on = retrieves(S), done = S.final != null;
   const label = ["popqa", "asqa"].includes(E.ds) ? "has the answer" : "relevant";
   const ce = E.ce && order(E.ce), sr = E.ce && done && order(S.steps[0].cands.map(c => c.rel));
   return S.steps.map((st, k) => `<h3><span class="num">${k + 2}</span>${long ? `Segment ${k + 1}` : "One answer per passage"}</h3>`
-    + `<p class="sub">${k ? "Asked for passages again." : "Each critiqued by Self-RAG itself; the best score wins."}${on || k ? "" : " Not used: no retrieval."}</p>`
+    + `<p class="sub">${k ? "Asked for passages again." : "Each critiqued by Self-RAG itself; the best score wins."}${on || k ? "" : " Not used: no retrieval."}${k ? "" : KEY}</p>`
     + E.passages.map(([title, text], i) => {
       const c = st.cands[i], best = done && i === st.best;
       return `<div class="cand${best && on ? " best" : ""}" data-d="s${k}c${i}"><div class="row"><span class="pn">${i + 1}</span><span class="ptitle">${esc(title)}</span>`
         + (E.labels[i] ? `<span class="lab">${label}</span>` : "") + (best ? `<span class="chosen">kept</span>` : "")
-        + `<span class="sc">${c ? c.score.toFixed(2) : ""}</span></div>`
+        + `<span class="sc">${c ? c.score.toFixed(2) : ""}</span>${c ? bar(c) : ""}</div>`
         + (c ? `<div class="txt">${chips(c)} ${badge(E, c.ok)}</div>` : `<div class="txt pending">reading…</div>`)
         + `<div class="more"><p>${esc(text)}</p>`
         + (ce ? `<span class="score">BM25 #${i + 1} · Cross-encoder #${ce[i]} · Self-RAG #${sr ? sr[i] : "…"} of ${E.passages.length}</span>` : "")
@@ -663,7 +673,7 @@ function expAll() {
 
 function showExp(p) {
   const popqa = p.question.ds === "popqa";
-  nav(datasets(p.question.ds), true);
+  nav(datasets(p.question.ds) + REPLAY, true);
   $("eh").textContent = popqa ? "Question or statement?" : "Question or claim?";
   $("change").innerHTML = changed(p);
   $("forms").innerHTML = [["question", "Question"], ["claim", popqa ? "Statement" : "Claim"]].map(([f, title]) => {
@@ -703,7 +713,8 @@ function card(Q, d, s, g) {
     + (s === 1 ? `score ${ce.toFixed(2)}` : `P(Relevant) ${prel.toFixed(3)}` + (sup == null ? "" : ` · IsSUP ${sup.toFixed(2)}`));
   const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc((title + " " + text).slice(0, 90))}…&lt;/paragraph&gt;</code>`
     + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span></div>`;
-  return `<li class="doc${g ? " g" + g : ""}" data-d="${esc(d)}"><b>${esc(title || "(untitled)")}</b>`
+  const val = s === 0 ? bm?.toFixed(1) : s === 1 ? ce.toFixed(2) : prel?.toFixed(3);
+  return `<li class="doc${g ? " g" + g : ""}" data-d="${esc(d)}"><span class="val">${val ?? ""}</span><b>${esc(title || "(untitled)")}</b>`
     + `<div class="more"><p>${esc(text)}</p><small>${meta}</small>${why}</div></li>`;
 }
 
@@ -759,6 +770,43 @@ function replay(cols = [1, 2]) {
   });
 }
 
+const rise = (els, step, delay = 0) => [...els].forEach((el, i) => el.animate([{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "none"}],
+  {duration: 320, delay: delay + i * step, easing: "ease-out", fill: "backwards"}));
+const fill = (i, delay = 0) => i.animate([{width: "0%"}, {width: i.style.width}], {duration: 900, delay, easing: "cubic-bezier(.3,.6,.2,1)", fill: "backwards"});
+let watch;
+
+function playGen() {
+  if (calm.matches) return;
+  const path = $("path").children;
+  rise(path, 110);
+  rise($("answers").children, 70, 110 * path.length);
+  watch?.disconnect();
+  watch = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach((e, j) => {
+    const el = e.target;
+    watch.unobserve(el);
+    if (el.matches(".meter")) return fill(el.firstElementChild);
+    rise([el], 0, 90 * j);
+    el.querySelector(".stack")?.animate([{transform: "scaleX(0)"}, {transform: "none"}], {duration: 700, delay: 150 + 90 * j, easing: "ease-out", fill: "backwards"});
+    el.querySelector(".chosen")?.animate([{opacity: 0, transform: "scale(.5)"}, {opacity: 1, transform: "none"}], {duration: 300, delay: 900 + 90 * j, fill: "backwards"});
+  }), {threshold: 0.5});
+  $("gen").querySelectorAll(".how .meter, #cands .cand").forEach(el => watch.observe(el));
+}
+
+function playExp() {
+  if (calm.matches) return;
+  rise($("change").children, 90);
+  $("forms").querySelectorAll(".form").forEach((f, k) => {
+    rise(f.children, 70, 300 + 150 * k);
+    f.querySelectorAll(".meter i").forEach(i => fill(i, 450 + 150 * k));
+  });
+}
+
+function play() {
+  if (!$("rerank").hidden) replay();
+  else if (!$("gen").hidden && ds !== "live") playGen();
+  else if (!$("exp").hidden) playExp();
+}
+
 function setMode(mode) {
   $("rerank").hidden = $("help-rank").hidden = mode !== "rank";
   $("gen").hidden = $("help-gen").hidden = mode !== "gen";
@@ -781,8 +829,8 @@ function show(name, id) {
     nav("", false);
     $("emptyh").textContent = mode === "gen" ? "Precomputed answers" : "Question or claim?";
   }
-  else if (mode === "gen") showGen(GEN.find(E => E.id === id) || GEN[0]);
-  else if (mode === "exp") { showExp(EXP.find(p => p.question.pair === id)); expAll(); }
+  else if (mode === "gen") { showGen(GEN.find(E => E.id === id) || GEN[0]); playGen(); }
+  else if (mode === "exp") { showExp(EXP.find(p => p.question.pair === id)); expAll(); playExp(); }
   else {
     const S = D.sets[ds], Q = {...S.q[id], docs: S.docs}, x = delta(Q);
     render(Q);
@@ -858,7 +906,7 @@ main.onmouseover = e => mark(e.target.closest("[data-d]")?.dataset.d);
 main.onmouseleave = () => mark();
 main.onclick = e => {
   if (e.target.id === "more") return relevant({...D.sets[ds].q[cur], docs: D.sets[ds].docs}, true);
-  if (e.target.id === "replay") return replay();
+  if (e.target.id === "replay") return play();
   const el = e.target.closest("[data-d]");
   if (el) { pinned = pinned === el.dataset.d ? null : el.dataset.d; mark(el.dataset.d); }
 };
@@ -900,11 +948,26 @@ $("sugg").onclick = e => { const li = e.target.closest("li"); if (li) takeSugg(+
 $("ask").onsubmit = e => {
   e.preventDefault();
   closeSugg();
-  const q = $("q").value.trim();
-  if (q && status) (e.submitter?.value === "rank" ? rank : ask)(q, $("corpus").value).catch(err => $("askstatus").textContent = "Error: " + err.message);
+  const q = $("q").value.trim(), mode = e.submitter?.value === "rank" ? "rank" : "answer", say = t => $("askstatus").textContent = t;
+  if (!q) return;
+  const hit = known(q, $("corpus").value, mode);
+  if (hit) return show(...hit), say(mode === "rank" ? "A test query: precomputed, with its labels." : "One of the precomputed examples.");
+  if (!status) return say("Offline: only the precomputed queries. Press / to search them.");
+  (mode === "rank" ? rank : ask)(q, $("corpus").value).catch(err => say("Error: " + err.message));
 };
+
+function known(q, corpus, mode) {
+  const norm = t => t.trim().toLowerCase().replace(/\s+/g, " "), t = norm(q);
+  if (mode === "answer") { const E = GEN.find(E => norm(E.q) === t); return E && ["gen", E.id]; }
+  for (const k of [corpus, ...Object.keys(D.sets)]) {
+    const id = D.sets[k] && Object.keys(D.sets[k].q).find(id => norm(D.sets[k].q[id].t) === t);
+    if (id) return [k, id];
+  }
+}
 document.onkeydown = e => {
-  if (e.target.matches("input, select") || ds === "live") return;
+  if (e.target.matches("input, select")) return;
+  if (e.key === "r" && !e.ctrlKey && !e.metaKey) return play();
+  if (ds === "live") return;
   if (e.key === "/") { e.preventDefault(); browse(true); }
   if (e.key === "Escape") browse(false);
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); }
@@ -917,14 +980,11 @@ else if (D.sets[name]?.q[id]) show(name, id);
 else if (HAS_DATA) show(...D.pins[0]);
 else if (GEN.length) show("gen", GEN[0].id);
 else { summary(); setMode("none"); }
-const box = [$("q"), ...$("ask").querySelectorAll("button")];
-box.forEach(el => el.disabled = true);
 (location.protocol === "file:" ? Promise.resolve(null) : fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null)).then(st => {
   status = st;
-  box.forEach(el => el.disabled = !st);
-  $("askstatus").textContent = !st ? "Offline: start live.py to ask your own question."
+  $("askstatus").textContent = !st ? "Offline: the precomputed queries only. Start live.py to ask your own."
     : st.device.startsWith("CPU") ? "Self-RAG on CPU · about a minute per answer" : `Self-RAG on ${st.device}`;
-  if (st) $("q").focus();
+  $("q").focus();
 });
 </script>
 </body>
