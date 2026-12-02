@@ -505,6 +505,7 @@ function changed(p) {
 }
 
 const SOURCE = {wikipedia: "Wikipedia passages", scifact: "SciFact abstracts", nfcorpus: "NFCorpus abstracts"};
+const CORPUS = {popqa: "wikipedia", asqa: "wikipedia", scifact: "scifact", nfcorpus: "nfcorpus"};
 const writing = `<span class="pending">writing…</span>`;
 
 function liveRows() {
@@ -516,7 +517,7 @@ function liveRows() {
 function showGen(E) {
   const live = E.ds === "live", missing = [];
   if (live) nav(`Your question · ${E.passages.length} ${SOURCE[E.corpus]}`, false);
-  else nav(datasets(E.ds) + REPLAY, true);
+  else nav(datasets(E.ds) + REPLAY, true), $("corpus").value = CORPUS[E.ds];
   $("gq").textContent = E.q;
   $("gold").textContent = E.ds === "popqa" ? "Gold: " + E.gold.slice(0, 4).join(", ") + (E.gold.length > 4 ? ", …" : "")
     : E.ds === "asqa" ? "Gold: " + E.gold.map(g => g[0]).join("; ") : E.ds === "scifact" ? `Gold: ${E.gold}` : "";
@@ -684,6 +685,7 @@ function expAll() {
 function showExp(p) {
   const popqa = p.question.ds === "popqa";
   nav(datasets(p.question.ds) + REPLAY, true);
+  $("corpus").value = CORPUS[p.question.ds];
   $("eh").textContent = popqa ? "Question or statement?" : "Question or claim?";
   $("change").innerHTML = changed(p);
   $("forms").innerHTML = [["question", "Question"], ["claim", popqa ? "Statement" : "Claim"]].map(([f, title]) => {
