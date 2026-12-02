@@ -51,7 +51,7 @@ Self-RAG is Llama 2 fine-tuned to write reflection tokens in its normal output. 
 
 ![Self-RAG reranking the BM25 top 20 of a SciFact claim](figures/reranker.png)
 
-For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as its instruction and the document as a retrieved passage. We keep the probability of `[Relevant]` against `[Irrelevant]` at the next token: one forward pass, no generation, about 2 s per pair on a 6 GB laptop GPU. `method.py` also prints two variants (IsSUP, and IsREL + IsSUP), which is several looks at the same test queries. The row we report is IsREL, the paper's relevance token.
+For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as its instruction and the document as a retrieved passage. We keep the probability of `[Relevant]` against `[Irrelevant]` at the next token: one forward pass, no generation, about 2 s per pair on a 6 GB laptop GPU. `method.py` also prints two variants, IsSUP and IsREL + IsSUP. We looked at all three on the same test queries, so the variants are exploratory. The row we report is IsREL, the paper's relevance token.
 
 ## Pipeline
 
@@ -61,7 +61,7 @@ For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as 
 |---|---|
 | `method.py` | Self-RAG scores of the BM25 top 20, the reranked runs in `runs/` (`--show scifact 768`: one query's three top 5) |
 | `reproduce.ipynb` | PopQA: retrieval off, first passage only, best of 5 by the critique score, adaptive |
-| `asqa.ipynb` | ASQA: retrieval off, and on with the paper's segment-level beam search and citations. Str-em, ROUGE-L, MAUVE |
+| `asqa.ipynb` | ASQA: retrieval off, and on with the paper's segment-level beam search and citations, scored with str-em, ROUGE-L and MAUVE |
 | `asqa_citations.ipynb` | ALCE's citation precision and recall, with its 11B NLI model in two halves to fit a small GPU |
 | `ci.py` | 95% bootstrap CIs and paired tests from `outputs/` |
 | `demo/` | `demo.html` (opens offline), `live.py` (the same page plus any question, on a CPU), `demo.py` and `examples.py` (its data) |
