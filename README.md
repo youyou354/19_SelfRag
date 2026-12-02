@@ -1,13 +1,8 @@
-# Self-RAG, reproduced and used as a reranker
+# Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection (Asai et al., ICLR 2024)
 
-Pair 19 · Dominika Chojnacka, Youssef El Otmani · IR 2 seminar, December 4, 2026
-Paper: Asai et al., *Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection*, ICLR 2024 ([arXiv](https://arxiv.org/abs/2310.11511), [code](https://github.com/AkariAsai/self-rag))
+Pair 19: Dominika Chojnacka, Youssef El Otmani. Method: Self-RAG 7B (`selfrag/selfrag_llama2_7b`, 4-bit, no training) reranks the BM25 top 20 by its relevance token, P([Relevant]) after reading each document as a retrieved passage; we also reproduce the paper's PopQA and ASQA results. [arXiv](https://arxiv.org/abs/2310.11511) · [code](https://github.com/AkariAsai/self-rag)
 
-We use `selfrag/selfrag_llama2_7b` in 4-bit, without training, in two ways: as the paper does, on PopQA and ASQA, and through its relevance token IsREL as a reranker of the BM25 top 20 on SciFact and NFCorpus (testbed Track A, against the spring cross-encoder).
-
-## Run
-
-From the testbed root, on a CUDA GPU (Windows: `set PYTHONUTF8=1`). `run_all.ps1` runs all of it unattended and continues after a stop.
+How to run, from the testbed root on a CUDA GPU (Windows: `set PYTHONUTF8=1`), in 8 lines; `run_all.ps1` runs all of it unattended and continues after a stop:
 
 ```
 pip install -r requirements.txt -r pairs/19-self-rag/requirements.txt
