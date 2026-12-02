@@ -302,6 +302,7 @@ const GROUPS = {ret: ["Retrieval", "No Retrieval", "Continue to Use Evidence"], 
 const TONE = {"Relevant": "good", "Irrelevant": "bad", "Fully supported": "good", "Partially supported": "mid",
   "No support / Contradictory": "bad", "Utility:5": "good", "Utility:4": "good", "Utility:3": "mid", "Utility:2": "bad", "Utility:1": "bad"};
 const TOKEN = /\[(Retrieval|No Retrieval|Continue to Use Evidence|Relevant|Irrelevant|Fully supported|Partially supported|No support \/ Contradictory|Utility:\d)\]/;
+const CUT = /\S+\s+\S+\s+\S*[\w,]\s*$/;
 const ROWS = [["Llama2 7B", "llama2", "closed"], ["ChatGPT", "chatgpt", "closed"], ["Llama2 7B + retrieval", "llama2", "rag"],
   ["Llama2-FT 7B + retrieval"], ["Ret-ChatGPT", "chatgpt", "rag"], ["Self-RAG 7B", "selfrag7b"], ["Self-RAG 13B", "selfrag13b"]];
 const MISSING = {llama2: "not run", chatgpt: "needs an OpenAI API key", selfrag13b: "needs a 10 GB GPU"};
@@ -419,8 +420,8 @@ function badge(E, ok) {
 function chips(r) {
   let n = 0;
   const text = r.text.replace(/<paragraph>[\s\S]*?<\/paragraph>/g, "").replace(/<\/?(s|paragraph)>/g, "");
-  return text.split(TOKEN).map((part, j) => {
-    if (j % 2 === 0) return esc(part);
+  return text.split(TOKEN).map((part, j, all) => {
+    if (j % 2 === 0) return esc(part) + (j === all.length - 1 && CUT.test(part) ? "…" : "");
     const [g, dist] = r.tokens[n++] || [];
     const names = GROUPS[g] || [part];
     const tip = dist ? names.map((x, k) => `[${x}] ${dist[k].toFixed(2)}`).join("  ") : "";
@@ -523,7 +524,7 @@ function showGen(E) {
     if (!r && !pending) return missing.push(`<span title="${key ? MISSING[key] : "not released by the authors"}">${name}</span>`), "";
     const link = r && !kind && key === size ? ` data-d="${retrieves(o) ? "s0c" + o.steps[0].best : "off"}"` : "";
     const sr = key.startsWith("selfrag"), plain = !sr && r && r.text.replace(/`+/g, "").trim();
-    const body = pending ? writing : sr ? chips(r) : esc(plain) || "<i>(empty)</i>";
+    const body = pending ? writing : sr ? chips(r) : plain ? esc(plain) + (CUT.test(plain) ? "…" : "") : "<i>(empty)</i>";
     return `<div class="model${sr && !kind ? " sr" : ""}"${link}><div class="name" title="${esc(key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt || "" : "")}">${name}</div>`
       + `<div class="txt${plain && plain.length > 240 ? " fold" : ""}">${body}</div><div>${r ? badge(E, r.ok) : ""}</div></div>`;
   }).join("") + (missing.length ? `<p class="missing">Not run: ${missing.join(", ")}</p>` : "");
