@@ -13,9 +13,9 @@
 body{margin:0;font:15px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 button,select,input{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:26px;height:52px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;min-height:52px;padding:6px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
 .brand{font-weight:700;letter-spacing:-.01em}
-#tabs{display:flex;gap:22px;flex:1;align-self:stretch;overflow-x:auto}
+#tabs{display:flex;gap:22px;align-self:stretch;overflow-x:auto}
 #tabs button{color:var(--muted);border-bottom:2px solid transparent;padding-top:2px;white-space:nowrap}
 #tabs button:hover{color:var(--ink)}
 #tabs button.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
@@ -36,12 +36,15 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 #modes{position:relative;display:flex;flex:none}
 #thumb{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--accent);transition:left .45s cubic-bezier(.3,.6,.2,1),width .45s cubic-bezier(.3,.6,.2,1)}
 #ask button:disabled{opacity:.4;cursor:default}
-.search{position:relative;max-width:780px}
+.search{position:relative;flex:1 1 300px;max-width:720px;margin-left:auto}
+header #ask{padding:3px 3px 3px 16px;box-shadow:none}
+header #q{padding:6px 0;font-size:15px}
+header #ask button{padding:6px 14px}
 #sugg{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:20;list-style:none;margin:0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
 #sugg li{padding:7px 20px;overflow:hidden;font-size:15px;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 #sugg li.on,#sugg li:hover{background:var(--hover)}
 #sugg b{font-weight:600}
-#askstatus{min-height:19px;margin:8px 20px 32px;font-size:12.5px;color:var(--faint)}
+#askstatus{min-height:19px;margin:-14px 0 22px;font-size:12.5px;color:var(--faint)}
 #help{margin:-12px 0 32px;padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:14px;font-size:13.5px}
 #help dl{display:grid;grid-template-columns:110px 1fr;gap:6px 18px;margin:0}
 #help dt{font-weight:600}
@@ -175,6 +178,8 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .tag.hero{background:var(--up)}.tag.fail{background:var(--down)}.tag.normal{background:var(--accent)}
 .reason{max-width:860px;margin:-16px 0 28px;padding-left:12px;border-left:3px solid var(--line);font-size:14px;line-height:1.5;color:var(--muted)}
 .reason:empty{display:none}
+.reason summary{width:auto;font-size:14px}
+.reason p{margin:4px 0 0}
 .reason.hero{border-color:var(--up)}.reason.fail{border-color:var(--down)}
 .reason.hero b{color:var(--up)}.reason.fail b{color:var(--down)}
 .forms{display:grid;grid-template-columns:1fr 1fr;gap:20px}
@@ -212,18 +217,18 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 <header>
   <span class="brand">Self-RAG</span>
   <nav id="tabs"></nav>
+  <div class="search">
+    <form id="ask">
+      <input id="q" placeholder="Ask anything" autocomplete="off">
+      <select id="corpus" title="Where the passages come from"><option value="nfcorpus">NFCorpus</option><option value="scifact">SciFact</option><option value="wikipedia">Wikipedia</option></select>
+      <select id="depth" title="How many documents Rank reorders (Wikipedia: at most 20)" hidden><option value="5">5 docs</option><option value="10">10 docs</option><option value="20">20 docs</option><option value="30">30 docs</option></select>
+      <span id="modes"><i id="thumb"></i><button value="answer" title="Self-RAG writes an answer">Answer</button><button value="rank" title="BM25, the cross-encoder and Self-RAG rank the passages">Rank</button></span>
+    </form>
+    <ol id="sugg" hidden></ol>
+  </div>
   <button id="help-btn" class="icon" title="What everything means">?</button>
 </header>
 <main>
-  <div class="search">
-  <form id="ask">
-    <input id="q" placeholder="Ask anything" autocomplete="off">
-    <select id="corpus" title="Where the passages come from"><option value="nfcorpus">NFCorpus</option><option value="scifact">SciFact</option><option value="wikipedia">Wikipedia</option></select>
-    <select id="depth" title="How many documents Rank reorders (Wikipedia: at most 20)" hidden><option value="5">5 docs</option><option value="10">10 docs</option><option value="20">20 docs</option><option value="30">30 docs</option></select>
-    <span id="modes"><i id="thumb"></i><button value="answer" title="Self-RAG writes an answer">Answer</button><button value="rank" title="BM25, the cross-encoder and Self-RAG rank the passages">Rank</button></span>
-  </form>
-  <ol id="sugg" hidden></ol>
-  </div>
   <div id="askstatus"></div>
   <div id="help" hidden>
     <dl id="help-rank">
@@ -275,7 +280,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <div id="scen" hidden></div>
   <div id="rerank">
     <h1 id="qtext"></h1>
-    <p class="reason"></p>
+    <div class="reason"></div>
     <div id="cols"></div>
     <details id="reld"><summary id="relsum"></summary><div id="rel"></div></details>
   </div>
@@ -283,7 +288,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
     <h1 id="gq"></h1>
     <div id="gold"></div>
     <div id="path" class="path"></div>
-    <p class="reason"></p>
+    <div class="reason"></div>
     <div id="answers"></div>
     <div class="how">
       <div class="row"><span>How Self-RAG answered</span><span id="sizes"></span></div>
@@ -294,7 +299,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <div id="exp" hidden>
     <h1 id="eh"></h1>
     <div id="change" class="path"></div>
-    <p class="reason"></p>
+    <div class="reason"></div>
     <div id="forms" class="forms"></div>
     <details><summary>Per passage</summary><table id="ptable" class="t"></table></details>
     <details><summary id="expsum">All examples</summary><div id="expall"></div></details>
@@ -455,7 +460,7 @@ function explain(k, id) {
   const hero = pin?.[0] === "Hero", lead = k === "exp" ? `Why the rewording ${hero ? "helps" : "hurts"}.` : `Why it ${hero ? "wins" : "fails"}.`;
   document.querySelectorAll(".reason").forEach(el => {
     el.className = "reason" + (text ? hero ? " hero" : " fail" : "");
-    el.innerHTML = text ? `<b>${lead}</b> ${text}` : "";
+    el.innerHTML = text ? `<details><summary><b>${lead}</b></summary><p>${text}</p></details>` : "";
   });
   if (text && !calm.matches) rise(document.querySelectorAll(".reason:not(:empty)"), 0, 250);
 }
@@ -661,9 +666,10 @@ function later(E, S) {
 let session = null, calling = false, waiting = [];
 
 function grant() {
-  waiting = waiting.filter(w => w.L === session && !w.J.dead);
+  waiting = waiting.filter(w => w.L === session);
   if (calling || !waiting.length) return;
-  const order = w => w.quick ? 0 : w.now ? 1 : w.J.mode === session.view ? 2 : 3;
+  const L = session, shown = L.view === "rank" ? L.rank : L.answer;
+  const order = w => w.quick ? 0 : w.now ? 1 : w.J === shown ? 2 : w.J === L.answer || w.J === L.rank ? 3 : 4;
   const i = waiting.reduce((b, w, j) => order(w) < order(waiting[b]) ? j : b, 0);
   calling = true;
   waiting.splice(i, 1)[0].go();
@@ -674,29 +680,35 @@ async function call(L, J, url, body, now = false) {
   try { return await post(url, body); } finally { calling = false; setTimeout(grant); }
 }
 
-const job = mode => ({mode, n: 0, read: 0, time: 0, done: false});
+const job = (mode, depth) => ({mode, depth, n: 0, read: 0, time: 0, done: false});
 const depth = () => +$("depth").value || status?.depth || 10;
 
-function run(L, mode) {
-  const J = L[mode];
-  (mode === "rank" ? rankLive : askLive)(L, J).catch(err => { J.error = err.message; J.done = true; update(L, J); });
+function run(L, J) {
+  (J.mode === "rank" ? rankLive : askLive)(L, J).catch(err => { J.error = err.message; J.done = true; update(L, J); });
 }
 
 function start(q, corpus, mode) {
-  session = {q, corpus, depth: depth(), view: mode, rank: job("rank"), answer: job("answer")};
+  const d = depth();
+  session = {q, corpus, depth: d, view: mode, ranks: {[d]: job("rank", d)}, answer: job("answer")};
+  session.rank = session.ranks[d];
   showLive(mode);
-  [mode, mode === "rank" ? "answer" : "rank"].forEach(m => run(session, m));
+  (mode === "rank" ? [session.rank, session.answer] : [session.answer, session.rank]).forEach(J => run(session, J));
 }
 
 function rerank(L) {
-  L.rank.dead = true;
-  L.rank = job("rank");
-  L.depth = depth();
-  run(L, "rank");
+  const d = depth(), fresh = !L.ranks[d];
+  L.depth = d;
+  L.rank = L.ranks[d] ||= job("rank", d);
+  if (fresh) run(L, L.rank);
+}
+
+function prefetch(L) {
+  const d = status?.depth || 10;
+  if (L.depth < d && !L.ranks[d] && L.rank.done && L.answer.done) run(L, L.ranks[d] = job("rank", d));
 }
 
 async function rankLive(L, R) {
-  const r = await call(L, R, "api/rank", {q: L.q, corpus: L.corpus, k: L.depth});
+  const r = await call(L, R, "api/rank", {q: L.q, corpus: L.corpus, k: R.depth});
   R.time += r.time;
   if (!r.ids.length) return R.empty = R.done = true, update(L, R);
   const ids = R.ids = r.ids, s = Object.fromEntries(ids.map((d, i) => [d, [i + 1, r.bm25[i], r.ce[i]]])), stepN = status.device.startsWith("CPU") ? 1 : 4;
@@ -756,8 +768,10 @@ async function askLive(L, A) {
 }
 
 function update(L, J, first) {
-  if (L !== session || J.dead) return;
-  if (J.mode === L.view) J.mode === "rank" ? drawRank(L, first) : drawAnswer(L);
+  if (L !== session) return;
+  if (J === L.rank && L.view === "rank") drawRank(L, first);
+  if (J === L.answer && L.view === "answer") drawAnswer(L);
+  prefetch(L);
   tell(L);
 }
 
@@ -817,6 +831,10 @@ function tell(L) {
     const J = L && b.value !== L.view && L[b.value];
     b.classList.toggle("prep", !!J && !J.done);
     b.classList.toggle("ready", !!J && J.done && !J.empty && !J.error);
+  });
+  [...$("depth").options].forEach(o => {
+    const J = L?.ranks?.[o.value];
+    o.textContent = `${o.value} docs${J && J !== L.rank && J.done && !J.empty && !J.error ? " ✓" : ""}`;
   });
   if (!L) return;
   const note = other.empty || other.error ? "" : other.done ? `${name} is ready.` : `${name} runs in the background${other.n ? `, ${other.read} of ${other.n}` : ""}.`;
@@ -1177,6 +1195,7 @@ $("q").onkeydown = e => {
 };
 $("sugg").onmousedown = e => e.preventDefault();
 $("sugg").onclick = e => { const li = e.target.closest("li"); if (li) takeSugg(+li.dataset.i); };
+$("depth").onchange = () => { if (session?.view === "rank" && ds === "live") rerank(session), showLive("rank"); };
 $("ask").onsubmit = e => {
   e.preventDefault();
   closeSugg();
