@@ -112,8 +112,9 @@ def main(args):
             c = testbed.compare(x, ndcg["ce"]) if s != "ce" else {"delta": 0, "ci95": "", "p": float("nan")}
             print(f"  {s:12} {x.mean():.3f}  {c['delta']:+.3f} {c['ci95']} p={c['p']:.3g}")
         diff = ndcg[args.variant] - ndcg["ce"]
-        for label, i in (("hero", diff.argmax()), ("failure", diff.argmin())):
-            print(f"  {label} ({diff[i]:+.2f}): {qids[i]}  {queries[qids[i]]}")
+        for label, x in (("hero", diff.max()), ("failure", diff.min())):
+            for i in (diff == x).nonzero()[0]:
+                print(f"  {label} ({x:+.2f}): {qids[i]}  {queries[qids[i]]}")
         testbed.save_run(runs[args.variant], HERE / "runs" / f"{name}.json")
 
 
