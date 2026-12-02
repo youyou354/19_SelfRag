@@ -524,7 +524,7 @@ function showGen(E) {
     const link = r && !kind && key === size ? ` data-d="${retrieves(o) ? "s0c" + o.steps[0].best : "off"}"` : "";
     const sr = key.startsWith("selfrag"), plain = !sr && r && r.text.replace(/`+/g, "").trim();
     const body = pending ? writing : sr ? chips(r) : esc(plain) || "<i>(empty)</i>";
-    return `<div class="model${sr ? " sr" : ""}"${link}><div class="name" title="${esc(key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt || "" : "")}">${name}</div>`
+    return `<div class="model${sr && !kind ? " sr" : ""}"${link}><div class="name" title="${esc(key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt || "" : "")}">${name}</div>`
       + `<div class="txt${plain && plain.length > 240 ? " fold" : ""}">${body}</div><div>${r ? badge(E, r.ok) : ""}</div></div>`;
   }).join("") + (missing.length ? `<p class="missing">Not run: ${missing.join(", ")}</p>` : "");
   if (!E.out[size]) size = "selfrag7b";
