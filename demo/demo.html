@@ -29,6 +29,10 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 #corpus option{background:var(--panel);color:var(--ink)}
 #ask button{position:relative;padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--accent);transition:color .3s}
 #ask button.on{color:var(--bg)}
+#ask button.prep::after,#ask button.ready::after{content:"";position:absolute;top:4px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
+#ask button.ready::after{background:var(--rel);animation:none}
+@keyframes pulse{50%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){#ask button.prep::after{animation:none;opacity:.5}}
 #modes{position:relative;display:flex;flex:none}
 #thumb{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--accent);transition:left .45s cubic-bezier(.3,.6,.2,1),width .45s cubic-bezier(.3,.6,.2,1)}
 #ask button:disabled{opacity:.4;cursor:default}
@@ -289,7 +293,7 @@ const sign = x => x > 0.005 ? "up" : x < -0.005 ? "down" : "zero";
 const fmt = x => (x > 0.005 ? "+" : x < -0.005 ? "−" : "±") + Math.abs(x).toFixed(2);
 const secs = t => t < 1 ? Math.round(t * 1000) + " ms" : t.toFixed(1) + " s";
 const byDelta = S => Object.keys(S.q).sort((a, b) => delta(S.q[b]) - delta(S.q[a]));
-let ds, cur, pinned = null, status = null, liveRun = 0, replayRun = 0, shownMode, shownQ;
+let ds, cur, pinned = null, status = null, replayRun = 0, shownMode, shownQ;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const REPLAY = `<button id="replay" title="BM25's order, then each reranker's">↻ Replay</button>`;
 
@@ -592,80 +596,146 @@ function later(E, S) {
     }).join("")).join("");
 }
 
-async function rank(q, corpus) {
-  const run = ++liveRun, t0 = performance.now(), say = s => $("askstatus").textContent = s;
-  ds = "live"; cur = null;
-  summary(); setMode("rank");
-  $("pins").hidden = $("reld").hidden = true;
-  nav("Your query", false);
-  $("qtext").textContent = q;
-  $("cols").innerHTML = TITLES.map((t, s) => `<section id="col${s}"><h2><span>${!s && corpus === "wikipedia" ? "Wikipedia" : t}`
-    + `<small class="what">${!s && corpus === "wikipedia" ? "its search order" : WHAT[s]}</small></span></h2><div class="wait">${s < 2 ? "searching…" : "waits for the candidates"}</div></section>`).join("");
-  history.replaceState(null, "", "#");
-  say(corpus === "wikipedia" ? "Searching Wikipedia…" : "BM25 and the cross-encoder…");
-  const r = await post("api/rank", {q, corpus});
-  if (run !== liveRun) return;
-  if (!r.ids.length) return say("Nothing found: try other words.");
-  const ids = r.ids, s = Object.fromEntries(ids.map((d, i) => [d, [i + 1, r.bm25[i], r.ce[i]]]));
-  const Q = {t: q, n: null, g: [], s, docs: r.docs, r: [ids.slice(0, 10), [...ids].sort((a, b) => s[b][2] - s[a][2]).slice(0, 10), []]};
-  render(Q);
-  replay([1]);
-  nav(`Your query · ${corpus === "wikipedia" ? "Wikipedia" : "BM25"} top ${ids.length} · no labels`, false);
-  const stepN = status.device.startsWith("CPU") ? 1 : 4;
-  for (let i = 0; i < ids.length; i += stepN) {
-    Q.p = `<div class="bar"><i style="width:${100 * i / ids.length}%"></i></div>reading ${i + 1} of ${ids.length}`;
-    flip($("col2"), column(Q, 2));
-    say(`Self-RAG is reading document ${i + 1} of ${ids.length}…`);
-    const out = await post("api/isrel", {q, passages: ids.slice(i, i + stepN).map(d => r.docs[d])});
-    if (run !== liveRun) return;
-    out.scores.forEach((p, j) => s[ids[i + j]][3] = p);
-    Q.r[2] = ids.filter(d => s[d][3] != null).sort((a, b) => s[b][3] - s[a][3]).slice(0, 10);
-  }
-  Q.p = null;
-  flip($("col2"), column(Q, 2));
-  nav(`Your query · ${corpus === "wikipedia" ? "Wikipedia" : "BM25"} top ${ids.length} · no labels${REPLAY}`, false);
-  say(`Done in ${secs((performance.now() - t0) / 1000)}.`);
+// A live query runs both modes: the one on screen, and the other in the background, ready when you switch.
+// The server makes one model call at a time, so the calls queue here: the short first call of each mode, then the mode on screen.
+let session = null, calling = false, waiting = [];
+
+function grant() {
+  waiting = waiting.filter(w => w.L === session);
+  if (calling || !waiting.length) return;
+  const quick = waiting.findIndex(w => w.quick), i = quick > -1 ? quick : Math.max(0, waiting.findIndex(w => w.mode === session.view));
+  calling = true;
+  waiting.splice(i, 1)[0].go();
 }
 
-async function ask(q, corpus) {
-  const run = ++liveRun, t0 = performance.now(), say = s => $("askstatus").textContent = s;
-  ds = "live"; cur = null; size = "selfrag7b";
-  summary(); setMode("gen");
-  nav("Your question", false);
-  $("gq").textContent = q;
-  ["gold", "answers", "sizes", "decide", "cands"].forEach(k => $(k).innerHTML = "");
-  history.replaceState(null, "", "#");
-  say(corpus === "wikipedia" ? "Searching Wikipedia…" : "Finding passages…");
-  const r = await post("api/ask", {q, corpus});
-  if (run !== liveRun) return;
-  if (!r.passages.length) return say("Nothing found: try other words.");
-  const S = {...r.first, off: null, steps: [{cands: [], best: null}], final: null};
-  const E = {id: "live", ds: "live", corpus, q, inst: q, passages: r.passages, ce: r.ce, labels: r.passages.map(() => 0), gold: null,
+async function call(L, mode, url, body) {
+  await new Promise(go => { waiting.push({L, mode, go, quick: url === "api/rank" || url === "api/ask"}); grant(); });
+  try { return await post(url, body); } finally { calling = false; setTimeout(grant); }
+}
+
+function start(q, corpus, mode) {
+  const job = m => ({mode: m, n: 0, read: 0, time: 0, done: false});
+  session = {q, corpus, view: mode, rank: job("rank"), answer: job("answer")};
+  showLive(mode);
+  const L = session, run = {rank: rankLive, answer: askLive}, fail = J => err => { J.error = err.message; J.done = true; update(L, J); };
+  [mode, mode === "rank" ? "answer" : "rank"].forEach(m => run[m](L, L[m]).catch(fail(L[m])));
+}
+
+async function rankLive(L, R) {
+  const r = await call(L, "rank", "api/rank", {q: L.q, corpus: L.corpus});
+  R.time += r.time;
+  if (!r.ids.length) return R.empty = R.done = true, update(L, R);
+  const ids = R.ids = r.ids, s = Object.fromEntries(ids.map((d, i) => [d, [i + 1, r.bm25[i], r.ce[i]]])), stepN = status.device.startsWith("CPU") ? 1 : 4;
+  R.n = ids.length;
+  R.Q = {t: L.q, n: null, g: [], s, docs: r.docs, r: [ids.slice(0, 10), [...ids].sort((a, b) => s[b][2] - s[a][2]).slice(0, 10), []]};
+  update(L, R, true);
+  while (R.read < R.n) {
+    const out = await call(L, "rank", "api/isrel", {q: L.q, passages: ids.slice(R.read, R.read + stepN).map(d => r.docs[d])});
+    R.time += out.time;
+    out.scores.forEach((p, j) => s[ids[R.read + j]][3] = p);
+    R.read += out.scores.length;
+    R.Q.r[2] = ids.filter(d => s[d][3] != null).sort((a, b) => s[b][3] - s[a][3]).slice(0, 10);
+    R.done = R.read >= R.n;
+    update(L, R);
+  }
+}
+
+async function askLive(L, A) {
+  const r = await call(L, "answer", "api/ask", {q: L.q, corpus: L.corpus});
+  A.time += r.time;
+  if (!r.passages.length) return A.empty = A.done = true, update(L, A);
+  const S = {...r.first, off: null, steps: [{cands: [], best: null}], final: null}, cands = S.steps[0].cands;
+  A.n = r.passages.length;
+  A.E = {id: "live", ds: "live", corpus: L.corpus, q: L.q, inst: L.q, passages: r.passages, ce: r.ce, labels: r.passages.map(() => 0), gold: null,
     out: {selfrag7b: S}, pending: new Set(["selfrag7b", ...["llama2", "chatgpt"].filter(k => status[k])])};
-  showGen(E);
-  say("Self-RAG is answering without passages…");
-  S.off = await post("api/off", {q});
-  if (run !== liveRun) return;
-  showGen(E);
-  const cands = S.steps[0].cands;
-  for (let i = 0; i < E.passages.length; i++) {
-    say(`Self-RAG is reading passage ${i + 1} of ${E.passages.length}…`);
-    cands[i] = await post("api/cand", {q, passage: E.passages[i]});
-    if (run !== liveRun) return;
-    showGen(E);
+  update(L, A);
+  S.off = await call(L, "answer", "api/off", {q: L.q});
+  A.time += S.off.time;
+  update(L, A);
+  while (A.read < A.n) {
+    cands[A.read] = await call(L, "answer", "api/cand", {q: L.q, passage: r.passages[A.read]});
+    A.time += cands[A.read++].time;
+    update(L, A);
   }
   S.steps[0].best = cands.reduce((b, c, i) => c.score > cands[b].score ? i : b, 0);
   S.final = retrieves(S) ? cands[S.steps[0].best] : S.off;
-  E.pending.delete("selfrag7b");
-  showGen(E);
-  if (E.pending.size) {
-    say("The other models…");
-    Object.assign(E.out, await post("api/base", {q, passages: E.passages}));
-    if (run !== liveRun) return;
-    E.pending.clear();
-    showGen(E);
+  A.E.pending.delete("selfrag7b");
+  if (A.E.pending.size) {
+    update(L, A);
+    const {time, ...out} = await call(L, "answer", "api/base", {q: L.q, passages: r.passages});
+    A.time += time;
+    Object.assign(A.E.out, out);
+    A.E.pending.clear();
   }
-  say(`Done in ${secs((performance.now() - t0) / 1000)}.`);
+  A.done = true;
+  update(L, A);
+}
+
+function update(L, J, first) {
+  if (L !== session) return;
+  if (J.mode === L.view) J.mode === "rank" ? drawRank(L, first) : drawAnswer(L);
+  tell(L);
+}
+
+function showLive(mode) {
+  const L = session;
+  L.view = mode;
+  ds = "live"; cur = null; pinned = null;
+  summary();
+  history.replaceState(null, "", "#");
+  if (mode === "rank") {
+    setMode("rank");
+    $("pins").hidden = $("reld").hidden = true;
+    $("qtext").textContent = L.q;
+    drawRank(L, true);
+  } else {
+    size = "selfrag7b";
+    setMode("gen");
+    $("gq").textContent = L.q;
+    drawAnswer(L);
+  }
+  tell(L);
+}
+
+function drawRank(L, first) {
+  const R = L.rank, wiki = L.corpus === "wikipedia";
+  if (!R.Q) {
+    nav("Your query", false);
+    $("cols").innerHTML = R.done ? "" : TITLES.map((t, s) => `<section id="col${s}"><h2><span>${!s && wiki ? "Wikipedia" : t}`
+      + `<small class="what">${!s && wiki ? "its search order" : WHAT[s]}</small></span></h2><div class="wait">${s < 2 ? "searching…" : "waits for the candidates"}</div></section>`).join("");
+    return;
+  }
+  nav(`Your query · ${wiki ? "Wikipedia" : "BM25"} top ${R.n} · no labels${R.done ? REPLAY : ""}`, false);
+  R.Q.p = R.done ? null : `<div class="bar"><i style="width:${100 * R.read / R.n}%"></i></div>reading ${R.read + 1} of ${R.n}`;
+  if (first) render(R.Q), replay(R.read ? [1, 2] : [1]);
+  else flip($("col2"), column(R.Q, 2));
+}
+
+function drawAnswer(L) {
+  if (L.answer.E) return showGen(L.answer.E);
+  nav("Your question", false);
+  ["gold", "path", "answers", "sizes", "decide", "cands"].forEach(k => $(k).innerHTML = "");
+}
+
+function doing(L, J) {
+  if (J.error) return "Error: " + J.error;
+  if (J.empty) return "Nothing found: try other words.";
+  if (J.done) return `Done in ${secs(J.time)}.`;
+  if (!J.n) return L.corpus === "wikipedia" ? "Searching Wikipedia…" : J.mode === "rank" ? "BM25 and the cross-encoder…" : "Finding passages…";
+  if (J.mode === "answer" && !J.E.out.selfrag7b.off) return "Self-RAG is answering without passages…";
+  return J.read < J.n ? `Self-RAG is reading ${J.mode === "rank" ? "document" : "passage"} ${J.read + 1} of ${J.n}…` : "The other models…";
+}
+
+function tell(L) {
+  const other = L && L[L.view === "rank" ? "answer" : "rank"], name = other?.mode === "rank" ? "Rank" : "Answer";
+  $("modes").querySelectorAll("button").forEach(b => {
+    const J = L && b.value !== L.view && L[b.value];
+    b.classList.toggle("prep", !!J && !J.done);
+    b.classList.toggle("ready", !!J && J.done && !J.empty && !J.error);
+  });
+  if (!L) return;
+  const note = other.empty || other.error ? "" : other.done ? `${name} is ready.` : `${name} runs in the background${other.n ? `, ${other.read} of ${other.n}` : ""}.`;
+  $("askstatus").textContent = doing(L, L[L.view]) + (note ? " · " + note : "");
 }
 
 function expStats(pairs, form) {
@@ -875,7 +945,7 @@ function setMode(mode) {
 
 function show(name, id) {
   if (name !== ds) { ds = name; $("find").value = ""; summary(); if (D.sets[name]) $("corpus").value = name; }
-  cur = id; liveRun++; pinned = null;
+  cur = id; session = null; tell(null); pinned = null;
   history.replaceState(null, "", "#" + name + "/" + encodeURIComponent(id));
   const mode = setMode(name === "gen" || name === "exp" ? name : "rank");
   if ((mode === "gen" && !GEN.length) || (mode === "exp" && !EXP.length)) {
@@ -1004,12 +1074,13 @@ $("sugg").onclick = e => { const li = e.target.closest("li"); if (li) takeSugg(+
 $("ask").onsubmit = e => {
   e.preventDefault();
   closeSugg();
-  const q = $("q").value.trim(), mode = e.submitter?.value === "rank" ? "rank" : "answer", say = t => $("askstatus").textContent = t;
+  const q = $("q").value.trim(), corpus = $("corpus").value, mode = e.submitter?.value === "rank" ? "rank" : "answer", say = t => $("askstatus").textContent = t;
   if (!q) return;
-  const hit = known(q, $("corpus").value, mode);
+  if (session?.q === q && session.corpus === corpus) return showLive(mode);
+  const hit = known(q, corpus, mode);
   if (hit) return show(...hit), say(mode === "rank" ? "A test query: precomputed, with its labels." : "One of the precomputed examples.");
   if (!status) return say("Offline: only the precomputed queries. Press / to search them.");
-  (mode === "rank" ? rank : ask)(q, $("corpus").value).catch(err => say("Error: " + err.message));
+  start(q, corpus, mode);
 };
 
 function known(q, corpus, mode) {
