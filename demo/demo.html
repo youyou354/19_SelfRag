@@ -133,6 +133,7 @@ table.t{width:100%;max-width:880px;border-collapse:collapse;font-size:13px}
 .chip.mid{color:var(--mid);background:var(--mid-soft)}
 .chip.bad{color:var(--down);background:var(--down-soft)}
 .pending{font-style:italic;color:var(--muted)}
+.asks{margin-left:6px;font-size:12px;font-style:italic;color:var(--faint);cursor:help}
 .how{margin-top:56px;padding-top:14px;border-top:1px solid var(--line)}
 .how>.row{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
 h3{display:flex;align-items:center;gap:10px;margin:32px 0 4px;font-size:16px;font-weight:600}
@@ -424,6 +425,8 @@ function badge(E, ok) {
   return ok ? `<span class="ok">✓ right</span>` : `<span class="ko">✗ wrong</span>`;
 }
 
+const asks = r => r.more ? `<span class="asks" title="Self-RAG writes [Retrieval] here: it wants a passage for its next sentence. This answer gets none, so it ends.">asks for a passage here, gets none</span>` : "";
+
 function chips(r) {
   let n = 0;
   const text = r.text.replace(/<paragraph>[\s\S]*?<\/paragraph>/g, "").replace(/<\/?(s|paragraph)>/g, "");
@@ -532,7 +535,7 @@ function showGen(E) {
     if (!r && !pending) return missing.push(`<span title="${key ? MISSING[key] : "not released by the authors"}">${name}</span>`), "";
     const link = r && !kind && key === size ? ` data-d="${retrieves(o) ? "s0c" + o.steps[0].best : "off"}"` : "";
     const sr = key.startsWith("selfrag"), plain = !sr && r && r.text.replace(/`+/g, "").trim();
-    const body = pending ? writing : sr ? chips(r) : plain ? esc(plain) + (CUT.test(plain) ? "…" : "") : "<i>(empty)</i>";
+    const body = pending ? writing : sr ? chips(r) + (kind === "off" ? asks(r) : "") : plain ? esc(plain) + (CUT.test(plain) ? "…" : "") : "<i>(empty)</i>";
     return `<div class="model${sr && !kind ? " sr" : ""}"${link}><div class="name" title="${esc(key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt || "" : "")}">${name}</div>`
       + `<div class="txt${plain && plain.length > 240 ? " fold" : ""}">${body}</div><div>${r ? badge(E, r.ok) : ""}</div></div>`;
   }).join("") + (missing.length ? `<p class="missing">Not run: ${missing.join(", ")}</p>` : "");
@@ -552,7 +555,7 @@ function stepOne(E, S) {
     const k = /^\[(No )?Retrieval\]$/.test(t) ? "key" : "";
     return `<code class="${k}">${esc(JSON.stringify(t).slice(1, -1)) || "␣"}</code><i class="${k}" style="width:${Math.max(1, 100 * p)}%"></i><span class="${k}">${f(p)}</span>`;
   }).join("");
-  const memory = `<div class="cand${on || !S.off ? "" : " best"}" data-d="off"><div class="txt">${S.off ? chips(S.off) + " " + badge(E, S.off.ok) : writing}</div></div>`;
+  const memory = `<div class="cand${on || !S.off ? "" : " best"}" data-d="off"><div class="txt">${S.off ? chips(S.off) + asks(S.off) + " " + badge(E, S.off.ok) : writing}</div></div>`;
   return `<h3><span class="num">1</span>Retrieve?</h3>`
     + `<p class="sub">P(Retrieval) <b>${r.toFixed(2)}</b> ${on ? ">" : "≤"} ${S.threshold}: <b>${on ? "yes" : "no, it answers from memory"}</b></p>`
     + `<div class="meter"><i style="width:${100 * r}%"></i><b style="left:${100 * S.threshold}%"></b></div>`

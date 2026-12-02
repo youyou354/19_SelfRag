@@ -326,8 +326,10 @@ class SelfRAG:
         return self.seen[prompt] if prompt in self.seen else self.isrel(prompt, self.lm.next_probs(prompt))
 
     def off(self, inst, max_new=100):
-        """The answer from memory, with [No Retrieval] written for it."""
-        return self.critique(*self.lm.generate([self.head(inst) + "[No Retrieval]"], 1, max_new)[0][:2])
+        """The answer from memory, with [No Retrieval] written for it. It ends where the model asks for a passage
+        ([Retrieval]): this answer gets none."""
+        ids, probs, stopped = self.lm.generate([self.head(inst) + "[No Retrieval]"], 1, max_new, lambda t, p: t == self.RET)[0]
+        return self.critique(ids, probs) | {"more": stopped}
 
     def continuations(self, context, passages, batch=3, max_new=100, long=False):
         """One continuation per passage; in a long answer each stops where the model asks for passages again."""
