@@ -51,7 +51,7 @@ Self-RAG is Llama 2 fine-tuned to write reflection tokens in its normal output. 
 
 ![Self-RAG reranking the BM25 top 20 of a SciFact claim](figures/reranker.png)
 
-For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as its instruction and the document as a retrieved passage. We keep the probability of `[Relevant]` against `[Irrelevant]` at the next token: one forward pass, no generation, about 2 s per pair on a 6 GB laptop GPU. `method.py` also prints two variants, IsSUP and IsREL + IsSUP. We looked at all three on the same test queries, so the variants are exploratory. The row we report is IsREL, the paper's relevance token.
+For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as its instruction and the document as a retrieved passage. We keep the probability of `[Relevant]` against `[Irrelevant]` at the next token: one forward pass, no generation, about 2 s per pair on a 6 GB laptop GPU. `method.py` also prints two variants, IsSUP and IsREL + IsSUP. We looked at all three on the same test queries, so the variants are exploratory. The row we report is IsREL, the paper's relevance token. Over the 6 comparisons (3 variants, 2 datasets), a Bonferroni threshold is p < 0.008. Only the NFCorpus losses pass it.
 
 ## Pipeline
 
