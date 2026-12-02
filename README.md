@@ -45,7 +45,7 @@ Retrieval adds 23.9 points on PopQA (p < 10⁻²³). Choosing among the 5 passag
 
 ![How Self-RAG answers a PopQA question](figures/selfrag-answer.png)
 
-Self-RAG is Llama 2 fine-tuned to write reflection tokens in its normal output. Before answering, it predicts whether to retrieve (P([Retrieval]) above δ = 0.2). It then writes one answer per retrieved passage, each preceded by IsREL (is the passage relevant?) and followed by IsSUP (does the passage support the answer?) and IsUSE (how useful is the answer, 1 to 5). The answer with the best score, fluency + IsREL + IsSUP + ½ IsUSE, is kept. The authors trained it on answers labelled by a critic model that learned from GPT-4. We use their released weights.
+Self-RAG is Llama 2 fine-tuned to write reflection tokens in its normal output. Before answering, it predicts whether to retrieve (P([Retrieval]) above δ = 0.2). It then writes one answer per retrieved passage, each preceded by IsREL (is the passage relevant?) and followed by IsSUP (does the passage support the answer?) and IsUSE (how useful is the answer, 1 to 5). The answer with the best score, fluency + IsREL + IsSUP + ½ IsUSE, is kept. The authors trained it on answers labelled by a critic model that learned from GPT-4. We use their released weights. The figure comes from the demo, which runs them in 4-bit GGUF on a laptop CPU.
 
 ## Self-RAG as a reranker
 
