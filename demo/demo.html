@@ -837,7 +837,7 @@ function setMode(mode) {
 }
 
 function show(name, id) {
-  if (name !== ds) { ds = name; $("find").value = ""; summary(); }
+  if (name !== ds) { ds = name; $("find").value = ""; summary(); if (D.sets[name]) $("corpus").value = name; }
   cur = id; liveRun++; pinned = null;
   history.replaceState(null, "", "#" + name + "/" + encodeURIComponent(id));
   const mode = setMode(name === "gen" || name === "exp" ? name : "rank");

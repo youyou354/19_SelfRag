@@ -70,6 +70,8 @@ For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as 
 
 ![The demo: BM25, the cross-encoder and Self-RAG on the same query](figures/demo-rank.png)
 
+![The demo's Generation tab: one answer per passage, each with its critique and score](figures/demo-generation.png)
+
 ## What we did not do
 
 - **Top 20, not top 100.** At about 2 s per pair, the top 100 of both datasets would take about 35 h on our GPU. The cross-encoder moves by at most 0.006 nDCG@10 between its top 20 and its top 100.
