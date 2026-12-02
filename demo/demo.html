@@ -115,6 +115,7 @@ table.t{width:100%;max-width:880px;border-collapse:collapse;font-size:13px}
 .model.sr{margin:6px 0;background:var(--accent-soft);border-bottom:0;border-radius:12px}
 .missing{margin:10px 16px 0;font-size:12.5px;color:var(--faint)}
 .txt{line-height:1.65}
+.txt.fold{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
 .ok,.ko{padding:1px 9px;font-size:12px;font-weight:600;border-radius:999px;white-space:nowrap}
 .ok{color:var(--up);background:var(--rel-soft)}
 .ko{color:var(--down);background:var(--down-soft)}
@@ -216,7 +217,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>↻ Replay</dt><dd>The documents start in BM25's order and move to each reranker's.</dd>
     </dl>
     <dl id="help-gen" hidden>
-      <dt>Llama2 7B</dt><dd>The base model, answering from memory.</dd>
+      <dt>Llama2 7B</dt><dd>The base model, answering from memory. Both 7B models run here in 4-bit on a laptop CPU.</dd>
       <dt>+ retrieval</dt><dd>Standard RAG: the 5 passages pasted before the question.</dd>
       <dt>ChatGPT</dt><dd>The same prompts through OpenAI's API.</dd>
       <dt>Llama2-FT 7B</dt><dd>Not released by the authors.</dd>
@@ -225,7 +226,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>Score</dt><dd>IsREL + IsSUP + ½ IsUSE + fluency.</dd>
       <dt>✓ ✗</dt><dd>PopQA: contains a gold answer. SciFact: right verdict. ASQA: readings answered. NFCorpus: judge by reading.</dd>
       <dt>Path</dt><dd>Under the question: retrieve or not, the passage kept, its reflection tokens, the verdict.</dd>
-      <dt>Hero, fail</dt><dd>Picked automatically for each dataset. The row below picks one example per Self-RAG path.</dd>
+      <dt>Hero, fail</dt><dd>Self-RAG's biggest gain and loss against the baselines, for each dataset. The row below picks one example per Self-RAG path.</dd>
     </dl>
     <dl id="help-exp" hidden>
       <dt>Why</dt><dd>Our reranker gives Self-RAG each query as an instruction. Does a claim instead of a question change its judgments?</dd>
@@ -303,7 +304,7 @@ const TONE = {"Relevant": "good", "Irrelevant": "bad", "Fully supported": "good"
 const TOKEN = /\[(Retrieval|No Retrieval|Continue to Use Evidence|Relevant|Irrelevant|Fully supported|Partially supported|No support \/ Contradictory|Utility:\d)\]/;
 const ROWS = [["Llama2 7B", "llama2", "closed"], ["ChatGPT", "chatgpt", "closed"], ["Llama2 7B + retrieval", "llama2", "rag"],
   ["Llama2-FT 7B + retrieval"], ["Ret-ChatGPT", "chatgpt", "rag"], ["Self-RAG 7B", "selfrag7b"], ["Self-RAG 13B", "selfrag13b"]];
-const MISSING = {llama2: "not run yet", chatgpt: "needs an OpenAI API key", selfrag13b: "needs a 10 GB GPU"};
+const MISSING = {llama2: "not run", chatgpt: "needs an OpenAI API key", selfrag13b: "needs a 10 GB GPU"};
 const TORD = {hero: 0, fail: 1, normal: 2};
 let size = "selfrag7b";
 
@@ -403,7 +404,7 @@ function datasets(current) {
 function why(E) {
   if (E.ds === "nfcorpus") return `IsREL agrees with the labels on ${agree(E, E.out.selfrag7b)} of 5 passages`;
   const b = baseline(E), ok = E.out.selfrag7b.final.ok;
-  return `Self-RAG 7B ${E.ds === "asqa" ? pct(ok) + " of the readings" : ok ? "right" : "wrong"}, baselines ${b == null ? "not run yet" : pct(b) + " right"}`;
+  return `Self-RAG 7B ${E.ds === "asqa" ? pct(ok) + " of the readings" : ok ? "right" : "wrong"}, baselines ${b == null ? "not run" : pct(b) + " right"}`;
 }
 
 function badge(E, ok) {
@@ -521,9 +522,10 @@ function showGen(E) {
     const o = key && E.out[key], r = o && (kind ? o[kind] : o.final), pending = !r && E.pending?.has(key);
     if (!r && !pending) return missing.push(`<span title="${key ? MISSING[key] : "not released by the authors"}">${name}</span>`), "";
     const link = r && !kind && key === size ? ` data-d="${retrieves(o) ? "s0c" + o.steps[0].best : "off"}"` : "";
-    const body = pending ? writing : key.startsWith("selfrag") ? chips(r) : esc(r.text) || "<i>(empty)</i>";
-    return `<div class="model${key.startsWith("selfrag") ? " sr" : ""}"${link}><div class="name" title="${esc(key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt || "" : "")}">${name}</div>`
-      + `<div class="txt">${body}</div><div>${r ? badge(E, r.ok) : ""}</div></div>`;
+    const sr = key.startsWith("selfrag"), plain = !sr && r && r.text.replace(/`+/g, "").trim();
+    const body = pending ? writing : sr ? chips(r) : esc(plain) || "<i>(empty)</i>";
+    return `<div class="model${sr ? " sr" : ""}"${link}><div class="name" title="${esc(key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt || "" : "")}">${name}</div>`
+      + `<div class="txt${plain && plain.length > 240 ? " fold" : ""}">${body}</div><div>${r ? badge(E, r.ok) : ""}</div></div>`;
   }).join("") + (missing.length ? `<p class="missing">Not run: ${missing.join(", ")}</p>` : "");
   if (!E.out[size]) size = "selfrag7b";
   const S = E.out[size];
@@ -925,6 +927,7 @@ main.onmouseleave = () => mark();
 main.onclick = e => {
   if (e.target.id === "more") return relevant({...D.sets[ds].q[cur], docs: D.sets[ds].docs}, true);
   if (e.target.id === "replay") return play();
+  if (e.target.closest(".txt.fold")) return e.target.closest(".txt").classList.toggle("fold");
   const el = e.target.closest("[data-d]");
   if (el) { pinned = pinned === el.dataset.d ? null : el.dataset.d; mark(el.dataset.d); }
 };
