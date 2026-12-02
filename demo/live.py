@@ -1,11 +1,11 @@
 """The demo, from the testbed root: python pairs/19-self-rag/demo/live.py   (opens http://localhost:8000)
-Ask any question: BM25 (or a Wikipedia search) finds 5 passages, the spring cross-encoder scores them, and Self-RAG 7B
-answers step by step. Or rank: the BM25 top 20 (10 on a CPU) reordered by ce and by Self-RAG's [Relevant], side by side. On a CUDA GPU it uses the 4-bit model on 5 passages; on a CPU, llama.cpp and a 4-bit GGUF copy
-(4 GB, downloaded once; pip install llama-cpp-python==0.3.2 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu)
-on 3 passages, about a minute per question. --llama2 adds the Llama2 7B baselines on a GPU with about 10 GB; ChatGPT answers too when
-OPENAI_API_KEY is set and openai is installed. The question box completes what you type with Google's autocomplete (what you
-type is sent to Google, as in a browser's address bar), or offline from the corpus queries and titles (--no-google, or no
-internet). The precomputed tabs work without the server: open demo.html."""
+Serves demo.html with a question box. Answer: BM25 (or a Wikipedia search) finds the passages, the spring cross-encoder
+scores them, and Self-RAG 7B answers step by step. Rank: the BM25 top 20 (10 on a CPU) reordered by the cross-encoder
+and by Self-RAG's [Relevant], side by side. On a CUDA GPU it runs the 4-bit model on 5 passages. On a CPU it runs a
+4-bit GGUF copy through llama.cpp on 3 passages, about a minute per answer (pip install -r demo/requirements-cpu.txt,
+4 GB downloaded once). --llama2 adds the Llama2 7B baselines on a GPU with about 10 GB, and ChatGPT answers too when
+OPENAI_API_KEY is set. The question box completes what you type with Google's autocomplete (the typed text goes to
+Google, as in a browser's address bar), or offline from the corpus queries and titles (--no-google, or no internet)."""
 import argparse, collections, importlib.util, json, os, re, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
 from pathlib import Path
 
