@@ -1,15 +1,25 @@
-# Demo queries (pair 19: Self-RAG reflection tokens as a reranker)
+# Demo: Self-RAG as a reranker, side by side with the spring cross-encoder
 
-`demo.html` opens offline in any browser. For every SciFact and NFCorpus test query it shows the top 10 of BM25, `ce` (the spring cross-encoder) and Self-RAG IsREL side by side, the two rerankers reordering the same BM25 top 20. Relevant documents are green; pointing at a document finds it in the other columns, clicking opens its text and, in the Self-RAG column, the exact prompt the model read and its next-token probabilities. The query list is sorted by nDCG@10 of Self-RAG minus `ce`: hero candidates on top, failures at the bottom. "What am I looking at?" explains every element.
+`demo/demo.html` opens offline in any browser; `python pairs/19-self-rag/demo/live.py` serves the same page with a question box that answers or ranks any query on a laptop CPU (a minute to answer, two to rank ten documents). Each query shows the top 10 of BM25, the cross-encoder and Self-RAG; the two rerankers start from BM25's order and move to their own (↻ Replay). Green: labelled relevant. Click a document for its text and, in the Self-RAG column, the prompt the model read and its P([Relevant]).
 
-**Live**: `python pairs/19-self-rag/live.py` (from the testbed root) opens the page with a question box at the top. Type any question: BM25 finds passages in NFCorpus or SciFact (or a Wikipedia search, which needs internet), the spring cross-encoder scores them, and Self-RAG 7B answers step by step: retrieve or not, its answer from memory, then one answer per passage with its reflection tokens, and each passage's rank for BM25, ce and Self-RAG. On a laptop CPU it runs through llama.cpp on 3 passages in about a minute (`pip install llama-cpp-python==0.3.2 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu`, then a 4 GB model downloaded once); on a CUDA GPU, the 4-bit model on 5 passages.
+## Hero: SciFact 768
 
-The **Generation** tab shows what the reflection tokens do when Self-RAG writes, precomputed by `examples.py` (generation is too slow to run live) on 12 PopQA, 6 ASQA, 12 SciFact and 12 NFCorpus queries. Each query is answered by the models of the paper's table: Llama2 7B and ChatGPT without retrieval, the same with the 5 passages pasted in (the official baseline prompts), Llama2-FT 7B (not released by the authors) and Self-RAG 7B and 13B. Below, Self-RAG's own steps: why it retrieves or not (its first-token probabilities against the 0.2 threshold), then one answer per passage with each reflection token and its probability ([Relevant], [Fully supported], [Utility:5]…) and the critique score that picks the answer; ASQA answers are written segment by segment. For each dataset a hero, a fail and a normal example are picked automatically.
+*Mercaptopurine is anabolized into the inactive methylmercaptopurine by thiopurine methyltrasnferase (TPMT).*
 
-The **Experiment** tab asks Self-RAG 7B the same thing as a question and as a claim, with the same passages: SciFact claims become "Is it true that …?", PopQA questions become an open statement to complete ("The author of Time to Come is"), so both forms are scored against the gold answer, NFCorpus questions become claims written by hand. It compares P(Retrieval), how often IsREL agrees with the labels, and whether the kept passage is a labelled one, per query and overall. Our reranker feeds SciFact's claims to a model trained on questions; this shows whether that matters.
+nDCG@10: BM25 0.32, cross-encoder 0.00, **Self-RAG 1.00**. The one relevant abstract, *Activating mutations in the NT5C2 nucleotidase gene drive chemotherapy resistance*, shares few words with the claim: BM25 puts it 8th, the cross-encoder 12th. Our reading: Self-RAG knows that NT5C2, like TPMT, acts on thiopurines, and the passage format lets it use that. The margin is thin: P([Relevant]) 0.967 against 0.953 and 0.936 for the next two, both also about mercaptopurine.
 
-- **Hero**:
-- **Failure**:
-- **Wildcard**: the room proposes a query. If it matches a test query (search box, `/`), the labels show who wins; otherwise we type it in the live box and read the three top 10s. Backup:
+## Failure: SciFact 294
 
-Fallback recording:
+*Crossover hot spots are not found within gene promoters in Saccharomyces cerevisiae.*
+
+nDCG@10: BM25 0.63, **cross-encoder 1.00**, Self-RAG 0.00. The relevant abstract (*Mapping Meiotic Single-Strand DNA Reveals a New Landscape of DNA Double-Strand Breaks*) is 2nd for BM25 and 1st for the cross-encoder. Self-RAG gives it 0.85 but gives 0.99 to *Histone acetylation and deacetylation in yeast*: every yeast abstract scores above 0.85, and it drops to 11th. IsREL was trained to ask "is this passage about my question?"; on a corpus where every candidate is on topic it does not separate the one that holds the evidence. The same saturation shows over whole datasets: IsREL calls 92% of the SciFact top 20 relevant and 80% on NFCorpus, where it loses 0.028 nDCG@10 to the cross-encoder (p = 0.0003).
+
+## Wildcard
+
+The room proposes a query. If it is a test query, `/` finds it and the labels show who wins. Otherwise we type it in the live box, pick NFCorpus or SciFact, and press **Rank** (BM25 and the cross-encoder at once, Self-RAG reads ten documents in about two minutes) or **Answer** (Self-RAG's decision to retrieve, one answer per passage and its critique, in about a minute).
+
+Backups: NFCorpus PLAIN-2830 *Neurobiology of Artificial Sweeteners* (Self-RAG 0.64 against 0.25), NFCorpus PLAIN-2081 *shelf life* (0.39 against 1.00: a two-word query, and IsREL prefers an abstract on organic fruit quality).
+
+## Fallback recording
+
+Two minutes, the three tabs: `demo/fallback.webm` (link to add once uploaded).

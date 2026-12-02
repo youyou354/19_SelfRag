@@ -1,8 +1,13 @@
-# Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection (Asai et al., ICLR 2024)
+# Self-RAG, reproduced and used as a reranker
 
-Pair 19: Dominika Chojnacka, Youssef El Otmani. Method: `selfrag/selfrag_llama2_7b` (4-bit, no training) reads each query–document pair of the BM25 top-k once and scores it with its reflection tokens: the IsREL logit (`[Relevant]` − `[Irrelevant]`) after the passage, IsSUP (P(Fully) + 0.5 · P(Partially)) with the query as the answer to support, or P(Relevant) + IsSUP. Positions after k keep the BM25 order, so Recall@100 is BM25's. k = 20: on our 6 GB laptop GPU Self-RAG reads one pair in about 2 s, so the top 100 of both datasets would take about 35 h; `ce` itself moves by at most 0.006 nDCG@10 between its top 20 and top 100 (`method.py` prints `ce` on the same top 20). The scores are cached in `cache/`, so `method.py` reruns without a GPU. `reproduce.ipynb`: PopQA long-tail with retrieval off, on and adaptive. `asqa.ipynb`: ASQA with retrieval off and on (segment-level beam search with citations), scored with ALCE (str-em, MAUVE); `asqa_citations.ipynb`: its citation precision and recall, on a 16 GB GPU (Colab T4). `ci.py`: 95% bootstrap confidence intervals and paired tests for PopQA and ASQA from the saved per-question results, on a CPU.
+Pair 19 · Dominika Chojnacka, Youssef El Otmani · IR 2 seminar, December 4, 2026
+Paper: Asai et al., *Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection*, ICLR 2024 ([arXiv](https://arxiv.org/abs/2310.11511), [code](https://github.com/AkariAsai/self-rag))
 
-From the testbed root, on a GPU with PyTorch for CUDA (on Windows, set `PYTHONUTF8=1` first):
+We use `selfrag/selfrag_llama2_7b` in 4-bit, without training, in two ways: as the paper does, on PopQA and ASQA, and through its relevance token IsREL as a reranker of the BM25 top 20 on SciFact and NFCorpus (testbed Track A, against the spring cross-encoder).
+
+## Run
+
+From the testbed root, on a CUDA GPU (Windows: `set PYTHONUTF8=1`). `run_all.ps1` runs all of it unattended and continues after a stop.
 
 ```
 pip install -r requirements.txt -r pairs/19-self-rag/requirements.txt
@@ -12,9 +17,69 @@ jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeou
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/asqa.ipynb
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/asqa_citations.ipynb
 python pairs/19-self-rag/ci.py
-python pairs/19-self-rag/demo.py
-python pairs/19-self-rag/examples.py --models llama2 selfrag7b selfrag13b chatgpt
-python pairs/19-self-rag/live.py
+python pairs/19-self-rag/demo/live.py
 ```
 
-`demo.py` writes `demo_data.js` from the cached scores; `demo.html` then shows the test queries offline in a browser. `examples.py` precomputes its Generation and Experiment tabs: the paper's models on PopQA, ASQA, SciFact and NFCorpus, with Self-RAG's reflection tokens, and Self-RAG 7B on the same queries as questions and as claims (`chatgpt` needs `OPENAI_API_KEY`, `selfrag13b` a 10 GB GPU). `live.py` opens the same page with a question box: Self-RAG answers any question step by step, on a CPU through llama.cpp (about a minute) or on a GPU. See `demo.md`.
+`method.py` caches every Self-RAG score in `cache/`, so with the cache it reruns on a CPU in a minute. `N=300` before a notebook runs only the first 300 questions. `asqa_citations.ipynb` needs a 16 GB GPU (Colab T4). The demo runs on a laptop CPU: `pip install -r requirements.txt -r pairs/19-self-rag/demo/requirements-cpu.txt`.
+
+## Results
+
+**Testbed, nDCG@10.** Both rerankers reorder the same BM25 top 20; Recall@100 does not move (0.918 and 0.246).
+
+| | Self-RAG IsREL | cross-encoder | Δ | 95% CI | p |
+|---|---|---|---|---|---|
+| SciFact (300 claims) | 0.697 | 0.688 | +0.009 | [−0.024, +0.041] | 0.59 |
+| NFCorpus (323 queries) | 0.319 | 0.347 | −0.028 | [−0.043, −0.013] | 0.0003 |
+
+A tie on SciFact, a significant loss on NFCorpus, where IsREL is no better than BM25's own order of the top 20 (0.321).
+
+**Reproduction, Self-RAG 7B** (Table 2 of the paper). 95% bootstrap CIs from `ci.py`.
+
+| | paper | ours | 95% CI | questions |
+|---|---|---|---|---|
+| PopQA accuracy | 54.9 | 53.5 | [49.0, 57.8] | 514 of 1,399, random |
+| PopQA, no retrieval | | 29.6 | [25.7, 33.5] | same |
+| ASQA str-em | 30.0 | 27.0 | [23.8, 30.4] | first 300 of 948 |
+| ASQA ROUGE-L | 35.7 | 35.4 | | same |
+| ASQA citation precision | 66.9 | 68.2 | [63.3, 73.2] | same |
+| ASQA citation recall | 67.8 | 67.5 | [62.5, 72.4] | same |
+
+Retrieval adds 23.9 points on PopQA (p < 10⁻²³). Choosing among the 5 passages with the critique score adds 2.7 points over always using the first one (CI [0.2, 5.3], p = 0.04). Adaptive retrieval (δ = 0.2) retrieves for 90% of the questions and scores 52.9.
+
+## How Self-RAG answers
+
+![How Self-RAG answers a PopQA question](figures/selfrag-answer.png)
+
+Self-RAG is Llama 2 fine-tuned to write reflection tokens in its normal output. Before answering, it predicts whether to retrieve (P([Retrieval]) above δ = 0.2). It then writes one answer per retrieved passage, each preceded by IsREL (is the passage relevant?) and followed by IsSUP (does the passage support the answer?) and IsUSE (how useful is the answer, 1 to 5). The answer with the best score, fluency + IsREL + IsSUP + ½ IsUSE, is kept. The authors trained it on answers labelled by a critic model that learned from GPT-4; we use their released weights.
+
+## Self-RAG as a reranker
+
+![Self-RAG reranking the BM25 top 20 of a SciFact claim](figures/reranker.png)
+
+For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as its instruction and the document as a retrieved passage. We keep the probability of `[Relevant]` against `[Irrelevant]` at the next token: one forward pass, no generation, about 2 s per pair on a 6 GB laptop GPU. `method.py` also prints two variants (IsSUP, and IsREL + IsSUP), which is several looks at the same test queries; the row we report is IsREL, the paper's relevance token.
+
+## Pipeline
+
+![Files and what each one produces](figures/pipeline.png)
+
+| | |
+|---|---|
+| `method.py` | Self-RAG scores of the BM25 top 20, the reranked runs in `runs/` (`--show scifact 768`: one query's three top 5) |
+| `reproduce.ipynb` | PopQA: retrieval off, first passage only, best of 5 by the critique score, adaptive |
+| `asqa.ipynb` | ASQA: retrieval off, and on with the paper's segment-level beam search and citations; str-em, ROUGE-L, MAUVE |
+| `asqa_citations.ipynb` | ALCE's citation precision and recall, with its 11B NLI model in two halves to fit a small GPU |
+| `ci.py` | 95% bootstrap CIs and paired tests from `outputs/` |
+| `demo/` | `demo.html` (opens offline), `live.py` (the same page plus any question, on a CPU), `demo.py` and `examples.py` (its data) |
+| `demo.md` | The three demo queries and the fallback recording |
+| `run_all.ps1`, `logs/` | Our unattended GPU run and its logs |
+
+![The demo: BM25, the cross-encoder and Self-RAG on the same query](figures/demo-rank.png)
+
+## What we did not do
+
+- **Top 20, not top 100.** At about 2 s per pair, the top 100 of both datasets would take about 35 h on our GPU. The cross-encoder moves by at most 0.006 nDCG@10 between its top 20 and its top 100.
+- **ArguAna**, listed for Track A on the grading sheet but not in the paper's entry: about 16 h at top 20.
+- **Subsets**: PopQA 514 of 1,399 questions (random, seed 42), ASQA the first 300 of 948, both for GPU time. MAUVE (95.4 against the paper's 74.3) is unstable on 300 answers and not compared.
+- **4-bit weights and Hugging Face `generate`** instead of the paper's 16-bit vLLM; greedy decoding as in the paper.
+- **Self-RAG 13B, ChatGPT, Llama2-FT**: not run (10 GB GPU, an API key, weights not released).
+- **No training**: the critic and the generator are the authors' checkpoints.
