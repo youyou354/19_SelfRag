@@ -15,7 +15,7 @@ python pairs/19-self-rag/ci.py
 python pairs/19-self-rag/demo/live.py
 ```
 
-`method.py` caches every Self-RAG score in `cache/`, so with the cache it reruns on a CPU in a minute. `N=300` before a notebook runs only the first 300 questions. `asqa_citations.ipynb` needs a 16 GB GPU (Colab T4). The demo runs on a laptop CPU: `pip install -r requirements.txt -r pairs/19-self-rag/demo/requirements-cpu.txt`.
+`method.py` caches every Self-RAG score in `cache/`, so with the cache it reruns on a CPU in seconds, with the same numbers. `N=300` before a notebook runs only the first 300 questions. `asqa_citations.ipynb` needs a 16 GB GPU (Colab T4). The demo runs on a laptop CPU: `pip install -r requirements.txt -r pairs/19-self-rag/demo/requirements-cpu.txt`.
 
 ## Results
 
