@@ -2,10 +2,11 @@
 
 Pair 19: Dominika Chojnacka, Youssef El Otmani. Method: Self-RAG 7B (`selfrag/selfrag_llama2_7b`, 4-bit, no training) reranks the BM25 top 20 by its relevance token, P([Relevant]) after reading each document as a retrieved passage. We also reproduce the paper's PopQA and ASQA results. [arXiv](https://arxiv.org/abs/2310.11511) · [code](https://github.com/AkariAsai/self-rag)
 
-How to run, from the testbed root on a CUDA GPU with PyTorch 2.11.0 for CUDA (Windows: `set PYTHONUTF8=1`), in 8 lines. `run_all.ps1` runs all of it unattended and continues after a stop:
+How to run, from the root of the [testbed](https://github.com/kimgerdes/ir2-testbed) on a CUDA GPU with about 60 GB of free disk for the models (on Windows, `set PYTHONUTF8=1` first), in 9 lines. On Windows, `run_all.ps1` runs lines 1 to 8 unattended and continues after a stop:
 
 ```
-pip install -r requirements.txt -r pairs/19-self-rag/requirements.txt
+pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements.txt -r pairs/19-self-rag/requirements.txt -r pairs/19-self-rag/demo/requirements-cpu.txt
 python pairs/19-self-rag/method.py
 python testbed.py score pairs/19-self-rag/runs --method "Self-RAG IsREL (llama2-7b 4-bit), BM25 top-20" --pair 19-self-rag --against ce
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/reproduce.ipynb
@@ -15,7 +16,7 @@ python pairs/19-self-rag/ci.py
 python pairs/19-self-rag/demo/live.py
 ```
 
-`method.py` caches every Self-RAG score in `cache/`, so with the cache it reruns on a CPU in seconds, with the same numbers. `N=300` before a notebook runs only the first 300 questions. `asqa_citations.ipynb` runs its 11B model in two halves to fit a 6 GB GPU. The demo runs on a laptop CPU: `pip install -r requirements.txt -r pairs/19-self-rag/demo/requirements-cpu.txt`.
+The data and the models download on first use. `method.py` reads the Self-RAG scores from `cache/`, so it needs no GPU and gives the same numbers. On a new testbed it first computes the `ce` baseline: minutes on a GPU, about 35 min per dataset on a CPU. The notebooks continue from the per-question results in `outputs/`, which hold our 514 PopQA and 300 ASQA questions. With `N=514` before the PopQA notebook and `N=300` before the ASQA one, they print our numbers without generating anything new. Without `N` they go on to all 1,399 and 948 questions, about 5 and 4.5 more hours on our 6 GB GPU. An empty `outputs/` starts over. `asqa_citations.ipynb` scores every answer in `outputs/asqa_on.jsonl`, with its 11B model in two halves to fit a 6 GB GPU. Without a GPU, skip line 1: lines 2, 3, 4, 8 and 9 work on a CPU, the demo included.
 
 ## Results
 
