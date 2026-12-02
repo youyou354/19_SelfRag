@@ -6,7 +6,7 @@ How to run, from the root of the [testbed](https://github.com/kimgerdes/ir2-test
 
 ```
 pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-pip install -r requirements.txt -r pairs/19-self-rag/requirements.txt -r pairs/19-self-rag/demo/requirements-cpu.txt
+pip install -r requirements.txt -r pairs/19-self-rag/requirements.txt
 python pairs/19-self-rag/method.py
 python testbed.py score pairs/19-self-rag/runs --method "Self-RAG IsREL (llama2-7b 4-bit), BM25 top-20" --pair 19-self-rag --against ce
 jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 pairs/19-self-rag/reproduce.ipynb
@@ -16,7 +16,7 @@ python pairs/19-self-rag/ci.py
 python pairs/19-self-rag/demo/live.py
 ```
 
-The data and the models download on first use. `method.py` reads the Self-RAG scores from `cache/`, so it needs no GPU and gives the same numbers. On a new testbed it first computes the `ce` baseline: minutes on a GPU, about 35 min per dataset on a CPU. The notebooks continue from the per-question results in `outputs/`, which hold our 514 PopQA and 300 ASQA questions. With `N=514` before the PopQA notebook and `N=300` before the ASQA one, they print our numbers without generating anything new. Without `N` they go on to all 1,399 and 948 questions, about 5 and 4.5 more hours on our 6 GB GPU. An empty `outputs/` starts over. `asqa_citations.ipynb` scores every answer in `outputs/asqa_on.jsonl`, with its 11B model in two halves to fit a 6 GB GPU. Without a GPU, skip line 1: lines 2, 3, 4, 8 and 9 work on a CPU, the demo included.
+The data and the models download on first use. `method.py` reads the Self-RAG scores from `cache/`, so it needs no GPU and gives the same numbers. On a new testbed it first computes the `ce` baseline: minutes on a GPU, about 35 min per dataset on a CPU. The notebooks continue from the per-question results in `outputs/`, which hold our 514 PopQA and 300 ASQA questions. With `N=514` before the PopQA notebook and `N=300` before the ASQA one, they print our numbers without generating anything new. Without `N` they go on to all 1,399 and 948 questions, about 5 and 4.5 more hours on our 6 GB GPU. An empty `outputs/` starts over. `asqa_citations.ipynb` scores every answer in `outputs/asqa_on.jsonl`, with its 11B model in two halves to fit a 6 GB GPU. The demo (line 9) runs on the GPU. Without a GPU, skip line 1 and add `-r pairs/19-self-rag/demo/requirements-cpu.txt` to line 2: lines 2, 3, 4, 8 and 9 then work on a CPU, the demo included.
 
 ## Results
 
@@ -46,7 +46,7 @@ Retrieval adds 23.9 points on PopQA (p < 10⁻²³). Choosing among the 5 passag
 
 ![How Self-RAG answers a PopQA question](figures/selfrag-answer.png)
 
-Self-RAG is Llama 2 fine-tuned to write reflection tokens in its normal output. Before answering, it predicts whether to retrieve (P([Retrieval]) above δ = 0.2). It then writes one answer per retrieved passage, each preceded by IsREL (is the passage relevant?) and followed by IsSUP (does the passage support the answer?) and IsUSE (how useful is the answer, 1 to 5). The answer with the best score, fluency + IsREL + IsSUP + ½ IsUSE, is kept. The authors trained it on answers labelled by a critic model that learned from GPT-4. We use their released weights. The figure comes from the demo, which runs them in 4-bit GGUF on a laptop CPU.
+Self-RAG is Llama 2 fine-tuned to write reflection tokens in its normal output. Before answering, it predicts whether to retrieve (P([Retrieval]) above δ = 0.2). It then writes one answer per retrieved passage, each preceded by IsREL (is the passage relevant?) and followed by IsSUP (does the passage support the answer?) and IsUSE (how useful is the answer, 1 to 5). The answer with the best score, fluency + IsREL + IsSUP + ½ IsUSE, is kept. The authors trained it on answers labelled by a critic model that learned from GPT-4. We use their released weights. The figure shows one of the demo's precomputed answers, made with a 4-bit GGUF copy on a laptop CPU.
 
 ## Self-RAG as a reranker
 
@@ -65,7 +65,7 @@ For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as 
 | `asqa.ipynb` | ASQA: retrieval off, and on with the paper's segment-level beam search and citations, scored with str-em, ROUGE-L and MAUVE |
 | `asqa_citations.ipynb` | ALCE's citation precision and recall, with its 11B NLI model in two halves to fit a small GPU |
 | `ci.py` | 95% bootstrap CIs and paired tests from `outputs/` |
-| `demo/` | `demo.html` (opens offline), `live.py` (the same page plus any question, on a CPU), `demo.py`, `examples.py` and `popqa_rank.py` (its data), `fallback.mp4` (the 2-minute recording) |
+| `demo/` | `demo.html` (opens offline), `live.py` (the same page plus any question, on the GPU, or on a CPU), `demo.py`, `examples.py` and `popqa_rank.py` (its data), `fallback.mp4` (the 2-minute recording) |
 | `demo.md` | The three demo queries, the Generation and Experiment examples, the recording |
 | `run_all.ps1`, `logs/` | Our unattended GPU run and its logs |
 

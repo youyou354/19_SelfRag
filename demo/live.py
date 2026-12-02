@@ -1,12 +1,15 @@
 """The demo, from the testbed root: python pairs/19-self-rag/demo/live.py   (opens http://localhost:8000)
 Serves demo.html with a question box. Answer: BM25 (or a Wikipedia search) finds the passages, the spring cross-encoder
 scores them, and Self-RAG 7B answers step by step. Rank: the BM25 top 20 (10 on a CPU) reordered by the cross-encoder
-and by Self-RAG's [Relevant], side by side. On a CUDA GPU it runs the 4-bit model on 5 passages. On a CPU it runs a
-4-bit GGUF copy through llama.cpp on 3 passages, about a minute per answer (pip install -r demo/requirements-cpu.txt,
-4 GB downloaded once). --llama2 adds the Llama2 7B baselines on a GPU with about 10 GB, and ChatGPT answers too when
-OPENAI_API_KEY is set. The question box completes what you type with Google's autocomplete (the typed text goes to
-Google, as in a browser's address bar), or offline from the corpus queries and titles (--no-google, or no internet)."""
-import argparse, collections, importlib.util, json, os, re, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
+and by Self-RAG's [Relevant], side by side. It runs on the CUDA GPU whenever there is one: the 4-bit model, 5 passages
+per answer, the first 200 words of each document, and in Rank the evaluation's prompt. At start it prints one score next
+to the evaluation's. An NVIDIA GPU that this PyTorch does not see stops it with a message, not a slow CPU run. Without a
+GPU, or with --cpu, a 4-bit GGUF copy runs through llama.cpp on 3 passages of 80 words, about a minute per answer (pip
+install -r demo/requirements-cpu.txt, 4 GB downloaded once). --llama2 adds the Llama2 7B baselines on a GPU with about
+10 GB, and ChatGPT answers too when OPENAI_API_KEY is set. The question box completes what you type with Google's
+autocomplete (the typed text goes to Google, as in a browser's address bar), or offline from the corpus queries and
+titles (--no-google, or no internet)."""
+import argparse, collections, importlib.util, json, math, os, re, shutil, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
 from pathlib import Path
 
 if os.name == "nt" and not sys.flags.utf8_mode:  # the testbed reads its files in the system encoding
@@ -16,8 +19,6 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).absolute().parents[1]))
 from method import HERE, DATASETS, load_model, testbed
 from examples import CPU, DEMO, GPU, K, LOCAL, SelfRAG, answer, ask_chatgpt, base_prompt, baselines
-
-WORDS, MAX_NEW = 80, 60
 
 
 def preprocessor():
@@ -31,8 +32,8 @@ def preprocessor():
     return lambda t: [porter.stem(x) for x in analyze(t) if x not in sw]
 
 
-def wikipedia(q, n=K):
-    """The first n Wikipedia search results for q, introductions only."""
+def wikipedia(q, cut, n=K):
+    """The first n Wikipedia search results for q, introductions only, each shortened by cut."""
     params = urllib.parse.urlencode({"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": n, "prop": "extracts",
                                      "exintro": 1, "explaintext": 1, "exlimit": n, "format": "json"})
     req = urllib.request.Request("https://en.wikipedia.org/w/api.php?" + params, headers={"User-Agent": "ir2-selfrag-demo/1.0"})
@@ -41,7 +42,7 @@ def wikipedia(q, n=K):
             pages = json.load(r).get("query", {}).get("pages", {}).values()
     except OSError as e:
         raise RuntimeError("Wikipedia did not answer: pick NFCorpus or SciFact") from e
-    return [[p["title"], " ".join(p.get("extract", "").split()[:WORDS])] for p in sorted(pages, key=lambda p: p["index"])]
+    return [cut(p["title"], p.get("extract", "")) for p in sorted(pages, key=lambda p: p["index"])]
 
 
 def google(q):
@@ -73,20 +74,39 @@ def completer(texts):
 
 def main(args):
     import torch
+    gpu = torch.cuda.is_available() and not args.cpu
+    if not gpu and not args.cpu and shutil.which("nvidia-smi"):
+        sys.exit(f"There is an NVIDIA GPU, but PyTorch {torch.__version__} of {sys.executable} does not see it. "
+                 "Activate the GPU environment (conda activate selfrag), or pass --cpu to run without it.")
     from rank_bm25 import BM25Okapi
     from sentence_transformers import CrossEncoder
+
+    def cut(title, text):
+        """A document as Self-RAG reads it. On a GPU as in the evaluation: the first 200 words of title and abstract."""
+        title = " ".join(title.split())
+        return [title, " ".join(text.split()[:testbed.MAX_WORDS - len(title.split()) if gpu else 80])]
+
     preprocess = preprocessor()
     index, texts = {}, []
     for name in DATASETS:
         corpus, queries, _ = testbed.load(name)
         texts += list(queries.values()) + [c["title"] for c in corpus.values()]
         first = {}
-        index[name] = {"ids": list(corpus), "docs": [[c["title"], " ".join(c["text"].split()[:WORDS])] for c in corpus.values()],
+        index[name] = {"ids": list(corpus), "docs": [cut(c["title"], c["text"]) for c in corpus.values()],
                        "copy": np.array([first.setdefault((c["title"], c["text"]), i) != i for i, c in enumerate(corpus.values())]),
                        "bm25": BM25Okapi([preprocess(t) for t in testbed.doc_texts(corpus)], k1=1.2, b=0.75)}
-    ce = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device=testbed.device())
-    gpu = torch.cuda.is_available()
+    ce = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device="cuda" if gpu else "cpu")
     sr, k, depth = SelfRAG(GPU(*load_model()) if gpu else CPU(path=args.gguf, threads=args.threads)), K if gpu else 3, 20 if gpu else 10
+    max_new = 100 if gpu else 60
+    if gpu:  # warms the GPU up, and shows it gives the evaluation's number for the hero's relevant abstract
+        corpus, queries, _ = testbed.load("scifact")
+        doc = cut(corpus["6421792"]["title"], corpus["6421792"]["text"])
+        sr.relevance("warm up", doc)
+        start = time.time()
+        got = sr.relevance(queries["768"], doc)  # the path live Rank takes
+        logit = json.load(open(HERE / "cache" / "scifact.json"))["768 6421792"][0]
+        print(f"GPU check: P([Relevant]) {got:.3f} ({1 / (1 + math.exp(-logit)):.3f} in the evaluation), "
+              f"one document in {time.time() - start:.1f} s", flush=True)
     llama = GPU(*load_model(LOCAL["llama2"])) if gpu and args.llama2 else None
     chat = None
     if os.environ.get("OPENAI_API_KEY") and importlib.util.find_spec("openai"):
@@ -110,7 +130,7 @@ def main(args):
     @timed
     def ask(q, corpus):
         if corpus == "wikipedia":
-            passages = wikipedia(q)[:k]
+            passages = wikipedia(q, cut)[:k]
         else:
             passages = [index[corpus]["docs"][j] for j in bm25(q, corpus, k)[0]]
         ce_scores = ce.predict([[q, t + " " + x] for t, x in passages], show_progress_bar=False).tolist() if passages else []
@@ -118,7 +138,7 @@ def main(args):
 
     @timed
     def off(q):
-        return sr.off(q, MAX_NEW)
+        return sr.off(q, max_new)
 
     written = {}
 
@@ -128,7 +148,7 @@ def main(args):
         ranking's space for a document opened in Rank, so its answer continues the prompt Rank scored."""
         key = (q, sep, *passage)
         if key not in written:
-            written[key] = sr.continuations(sr.head(q), [passage], 1, MAX_NEW, sep=sep)[0]
+            written[key] = sr.continuations(sr.head(q), [passage], 1, max_new, sep=sep)[0]
         return written[key]
 
     @timed
@@ -144,7 +164,7 @@ def main(args):
     def rank(q, corpus, k=None):
         n = max(1, min(int(k or depth), 50))
         if corpus == "wikipedia":
-            docs = {t: [t, x] for t, x in wikipedia(q, min(n, 20))}  # its extracts API returns at most 20
+            docs = {t: [t, x] for t, x in wikipedia(q, cut, min(n, 20))}  # its extracts API returns at most 20
             ids, bm = list(docs), [None] * len(docs)
         else:
             top, s = bm25(q, corpus, n)
@@ -226,6 +246,7 @@ if __name__ == "__main__":
     p.add_argument("--openai-model", default="gpt-3.5-turbo")
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--no-google", action="store_true", help="complete the question box offline, without Google")
+    p.add_argument("--cpu", action="store_true", help="run on the CPU, even with a GPU")
     p.add_argument("--gguf", help="CPU: a local GGUF file instead of the downloaded Q4_K_M")
     p.add_argument("--threads", type=int, help="CPU: llama.cpp threads (default: all logical cores)")
     main(p.parse_args())

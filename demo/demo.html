@@ -102,6 +102,8 @@ ol.far{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
 .more small,.score{display:block;margin-top:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .why{margin-top:6px;padding:8px 10px;background:var(--code);border-radius:8px;font-size:12px}
 .why code{display:block;margin-bottom:6px;white-space:pre-wrap;font:12px/1.4 ui-monospace,Consolas,monospace}
+.doc.live .more p,.doc.live .why code{max-height:17em;overflow:auto}
+.doc.live .why code{max-height:24em}
 .why>span{display:block}
 .why .then{margin-top:10px;color:var(--muted)}
 .why .txt{margin:3px 0 2px;font-size:13px;line-height:1.6}
@@ -242,13 +244,13 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>nDCG@10</dt><dd>1: the relevant documents fill the top. 0: none in the top 10.</dd>
       <dt>Gold</dt><dd>The query's relevant documents in the labels. Under each score: how many of them the system puts in its top 10. A live query has none.</dd>
       <dt>Click</dt><dd>A document's text, its scores, and what Self-RAG read. In a live ranking, Self-RAG then answers from that document: IsREL, IsSUP and IsUSE.</dd>
-      <dt>Docs</dt><dd>Live: how many BM25 documents to rank, beside the corpus. Self-RAG reads about one every 7 s on a laptop CPU.</dd>
+      <dt>Docs</dt><dd>Live: how many BM25 documents to rank, beside the corpus. Self-RAG reads them on the GPU, or about one every 7 s on a laptop CPU.</dd>
       <dt>← →</dt><dd>Previous, next query: from Self-RAG's biggest gain over the cross-encoder to its biggest loss.</dd>
       <dt>Hero, Failure</dt><dd>The biggest gain and loss. The line under the query says why.</dd>
       <dt>↻ Replay</dt><dd>The documents start in BM25's order and move to each reranker's.</dd>
     </dl>
     <dl id="help-gen" hidden>
-      <dt>Llama2 7B</dt><dd>The base model, answering from memory. Both 7B models run here in 4-bit on a laptop CPU.</dd>
+      <dt>Llama2 7B</dt><dd>The base model, answering from memory. The precomputed answers come from both 7B models in 4-bit on a laptop CPU.</dd>
       <dt>+ retrieval</dt><dd>Standard RAG: the 5 passages pasted before the question.</dd>
       <dt>ChatGPT</dt><dd>The same prompts through OpenAI's API.</dd>
       <dt>Llama2-FT 7B</dt><dd>Not released by the authors.</dd>
@@ -910,7 +912,7 @@ function card(Q, d, s, g, twin, rank) {
     + `${!Q.live && text.length >= 400 ? "…" : ""}&lt;/paragraph&gt;</code>`
     + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span>${reply}</div>`;
   const val = s === 0 ? bm?.toFixed(1) : s === 1 ? ce.toFixed(2) : prel?.toFixed(3);
-  return `<li class="doc${g ? " g" + g : ""}"${rank ? ` data-rank="${rank}"` : ""} data-d="${esc(d)}"><span class="val">${val ?? ""}</span><b>${esc(title || "(untitled)")}</b>`
+  return `<li class="doc${Q.live ? " live" : ""}${g ? " g" + g : ""}"${rank ? ` data-rank="${rank}"` : ""} data-d="${esc(d)}"><span class="val">${val ?? ""}</span><b>${esc(title || "(untitled)")}</b>`
     + (twin ? `<small class="twin">copy of ${esc(twin)}: NFCorpus stores it twice</small>` : "")
     + `<div class="more">${s === 2 ? "" : `<p>${esc(text)}</p>`}<small>${meta}</small>${why}</div></li>`;
 }
