@@ -222,12 +222,12 @@ class GPU:
 class CPU(GPU):
     """The same on a CPU, with llama.cpp and the 4-bit GGUF copy of the model."""
 
-    def __init__(self, key="selfrag7b"):
+    def __init__(self, key="selfrag7b", path=None, threads=None):
         import llama_cpp
         from huggingface_hub import hf_hub_download
-        n = os.cpu_count()
+        n = threads or os.cpu_count()
         self.cpp = llama_cpp
-        self.llm = llama_cpp.Llama(model_path=hf_hub_download(*GGUF[key]), n_ctx=2048, n_threads=n, n_threads_batch=n, verbose=False)
+        self.llm = llama_cpp.Llama(model_path=path or hf_hub_download(*GGUF[key]), n_ctx=2048, n_threads=n, n_threads_batch=n, verbose=False)
 
     def index(self, ids):
         return np.array(ids)
@@ -244,8 +244,14 @@ class CPU(GPU):
         return x / x.sum()
 
     def next_probs(self, prompt):
-        self.llm.reset()
-        self.llm.eval(self.llm.tokenize(prompt.encode(), special=True))
+        """Reads only what differs from the previous prompt: the shared start stays in llama.cpp's cache."""
+        ids, keep = self.llm.tokenize(prompt.encode(), special=True), 0
+        for a, b in zip(self.llm.input_ids[:self.llm.n_tokens].tolist(), ids[:-1]):
+            if a != b:
+                break
+            keep += 1
+        self.llm.n_tokens = keep
+        self.llm.eval(ids[keep:])
         return self.probs()
 
     def top(self, p, k):
@@ -274,7 +280,7 @@ class SelfRAG:
     """Self-RAG's steps on one model (GPU or CPU): the retrieval decision, one continuation per passage, the critique."""
 
     def __init__(self, lm):
-        self.lm = lm
+        self.lm, self.seen = lm, {}
         self.ids = {g: lm.index(lm.token_ids(names)) for g, names in GROUPS.items()}
         self.group_of = {t: g for g, names in GROUPS.items() for t in lm.token_ids(names)}
         self.RET, self.NORET, self.CONT = lm.token_ids(GROUPS["ret"])
@@ -308,11 +314,16 @@ class SelfRAG:
         return {"text": self.lm.decode(gen).replace("</s>", "").strip(), "tokens": tokens,
                 "seq": seq, **s, "score": seq + s["rel"] + s["sup"] + 0.5 * s["use"]}
 
-    def relevance(self, q, passage):
-        """P([Relevant]) against P([Irrelevant]) right after the passage: the reranker's IsREL."""
-        p = self.lm.next_probs(self.head(q) + f"[Retrieval]<paragraph>{passage[0]}\n{passage[1]}</paragraph>")
+    def isrel(self, prompt, p):
+        """P([Relevant]) against P([Irrelevant]) right after the passage, kept: an answer and a ranking read the same prompt."""
         rel, irr = (float(p[t]) for t in self.lm.token_ids(GROUPS["rel"]))
-        return rel / (rel + irr)
+        self.seen[prompt] = rel / (rel + irr)
+        return self.seen[prompt]
+
+    def relevance(self, q, passage):
+        """The reranker's IsREL."""
+        prompt = self.head(q) + f"[Retrieval]<paragraph>{passage[0]}\n{passage[1]}</paragraph>"
+        return self.seen[prompt] if prompt in self.seen else self.isrel(prompt, self.lm.next_probs(prompt))
 
     def off(self, inst, max_new=100):
         """The answer from memory, with [No Retrieval] written for it."""
@@ -320,8 +331,11 @@ class SelfRAG:
 
     def continuations(self, context, passages, batch=3, max_new=100, long=False):
         """One continuation per passage; in a long answer each stops where the model asks for passages again."""
-        res = self.lm.generate([context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in passages],
-                               batch, max_new, self.wants_retrieval if long else None)
+        prompts = [context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in passages]
+        res = self.lm.generate(prompts, batch, max_new, self.wants_retrieval if long else None)
+        for prompt, (_, probs, _) in zip(prompts, res):
+            if probs:
+                self.isrel(prompt, probs[0])
         return [self.critique(g, probs) | {"more": stopped} for g, probs, stopped in res]
 
 

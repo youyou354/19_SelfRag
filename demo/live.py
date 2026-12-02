@@ -86,7 +86,7 @@ def main(args):
                        "bm25": BM25Okapi([preprocess(t) for t in testbed.doc_texts(corpus)], k1=1.2, b=0.75)}
     ce = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device=testbed.device())
     gpu = torch.cuda.is_available()
-    sr, k, depth = SelfRAG(GPU(*load_model()) if gpu else CPU()), K if gpu else 3, 20 if gpu else 10
+    sr, k, depth = SelfRAG(GPU(*load_model()) if gpu else CPU(path=args.gguf, threads=args.threads)), K if gpu else 3, 20 if gpu else 10
     llama = GPU(*load_model(LOCAL["llama2"])) if gpu and args.llama2 else None
     chat = None
     if os.environ.get("OPENAI_API_KEY") and importlib.util.find_spec("openai"):
@@ -218,4 +218,6 @@ if __name__ == "__main__":
     p.add_argument("--openai-model", default="gpt-3.5-turbo")
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--no-google", action="store_true", help="complete the question box offline, without Google")
+    p.add_argument("--gguf", help="CPU: a local GGUF file instead of the downloaded Q4_K_M")
+    p.add_argument("--threads", type=int, help="CPU: llama.cpp threads (default: all logical cores)")
     main(p.parse_args())
