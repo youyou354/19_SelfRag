@@ -19,7 +19,7 @@ python pairs/19-self-rag/demo/live.py
 
 ## Results
 
-**Testbed, nDCG@10.** Both rerankers reorder the same BM25 top 20. Recall@100 does not move (0.918 and 0.246).
+**Testbed, nDCG@10.** Self-RAG reorders the BM25 top 20 and the spring cross-encoder the top 100, so both keep BM25's Recall@100 (0.918 and 0.246). Against the cross-encoder on the same top 20 (0.690 and 0.341), the conclusions do not change: +0.007 (p = 0.64) and −0.022 (p = 0.0002).
 
 | | Self-RAG IsREL | cross-encoder | Δ | 95% CI | p |
 |---|---|---|---|---|---|
