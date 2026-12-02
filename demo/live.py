@@ -36,8 +36,11 @@ def wikipedia(q, n=K):
     params = urllib.parse.urlencode({"action": "query", "generator": "search", "gsrsearch": q, "gsrlimit": n, "prop": "extracts",
                                      "exintro": 1, "explaintext": 1, "exlimit": n, "format": "json"})
     req = urllib.request.Request("https://en.wikipedia.org/w/api.php?" + params, headers={"User-Agent": "ir2-selfrag-demo/1.0"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        pages = json.load(r).get("query", {}).get("pages", {}).values()
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            pages = json.load(r).get("query", {}).get("pages", {}).values()
+    except OSError as e:
+        raise RuntimeError("Wikipedia did not answer: pick NFCorpus or SciFact") from e
     return [[p["title"], " ".join(p.get("extract", "").split()[:WORDS])] for p in sorted(pages, key=lambda p: p["index"])]
 
 
@@ -187,13 +190,19 @@ def main(args):
                 with lock:  # one model call at a time; suggestions do not wait
                     self.reply(routes[self.path](**body))
             except Exception as e:
-                self.reply({"error": f"{type(e).__name__}: {e}"}, 500)
+                self.reply({"error": str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"}, 500)
 
-    url = f"http://localhost:{args.port}"
+    for port in range(args.port, args.port + 10):
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            break
+        except OSError:
+            print(f"port {port} is taken", flush=True)
+    url = f"http://localhost:{port}"
     print(f"{url}   Self-RAG on {status['device']}   Llama2: {'on' if llama else 'off'}   ChatGPT: {status['chatgpt'] or 'off'}", flush=True)
     if not args.no_browser:
         threading.Timer(1, webbrowser.open, [url]).start()
-    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+    server.serve_forever()
 
 
 if __name__ == "__main__":
