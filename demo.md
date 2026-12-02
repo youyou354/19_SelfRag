@@ -20,6 +20,16 @@ The room proposes a query. If it is a test query, `/` finds it and the labels sh
 
 Backups: NFCorpus PLAIN-2830 *Neurobiology of Artificial Sweeteners* (Self-RAG 0.64 against 0.25), NFCorpus PLAIN-2081 *shelf life* (0.39 against 1.00: a two-word query, and IsREL prefers an abstract on organic fruit quality).
 
+## Generation and Experiment tabs
+
+The Generation tab replays Self-RAG 7B on 42 precomputed items: 12 PopQA, 6 ASQA, 12 SciFact and 12 NFCorpus, with the paper's top 5 passages for PopQA and ASQA and the BM25 top 5 for the others. The line under the question shows each decision. Each candidate answer has its score split into fluency, IsREL, IsSUP and ½ IsUSE. The scenario row picks one example per path: no retrieval, fully, partially and not supported.
+
+- **Hero**, PopQA *Who is the author of Time to Come?* P(Retrieve) 0.64. Five passages, five different authors, all tagged Relevant and Fully supported. The scores still separate them: 3.36 for August Derleth (right), 3.23 and below for the others.
+- **Failure**, PopQA *In what country is Oscar?* P(Retrieve) 0.10, so it answers from memory: a fictional character, wrong. With the passages its best answer, the Academy Award statuette (3.12), would have been right. The 51 PopQA questions it skips in our reproduction follow this pattern (33% right from memory, 39% with retrieval).
+- **Close call**, PopQA *What sport does Francesco Reda play?* No retrieval (0.05), football from memory. With the passages, "a professional cyclist" scores 2.66 and loses to "a professional soccer player" at 2.74. IsSUP is a coin flip on both (0.46 fully supported against 0.47 no support).
+
+The Experiment tab asks 36 of these items twice, as a question and as a claim or statement, with the same passages. The retrieval decision never changes, and IsREL agrees with the labels on as many passages in both forms. The answer changes: *In what city was John Keating born?* gets Hobart (right), *John Keating was born in* gets Chicago (wrong), with P(Retrieve) falling from 0.83 to 0.35. SciFact claim 56 as a plain claim gets "I'm sorry, but I'm not sure what you are asking."
+
 ## Fallback recording
 
 Two minutes, the three tabs: `demo/fallback.webm` (link to add once uploaded).

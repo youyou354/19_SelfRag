@@ -174,6 +174,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .path .chip{margin:0;cursor:default}
 .path i{font-style:normal;color:var(--faint)}
 .path b{color:var(--ink)}
+.path .same{opacity:.55}
 #replay{margin-left:12px;color:var(--accent)}
 .stack{display:inline-flex;flex:none;width:88px;height:6px;background:var(--line);border-radius:3px;overflow:hidden;transform-origin:left}
 .stack i{display:block;height:100%}
@@ -335,8 +336,8 @@ const EPICKS = {};
 Object.keys(DSN).forEach(n => {
   const ps = EXP.filter(p => p.question.ds === n), best = (pool, f) => pool.reduce((a, p) => f(p) > f(a) ? p : a, pool[0]);
   if (!ps.length) return;
-  const hero = best(ps, p => expGain(p) + expMove(p));
-  EPICKS[n] = {hero, fail: best(ps.filter(p => p !== hero), p => -expGain(p) + expMove(p))};
+  const hero = best(ps, p => expGain(p) + expMove(p)), fail = best(ps.filter(p => p !== hero), p => -expGain(p) + expMove(p));
+  EPICKS[n] = {first: hero, hero: expGain(hero) > 0 ? hero : null, fail: expGain(fail) < 0 ? fail : null};
 });
 
 const kept = S => retrieves(S) && S.steps[0].best != null ? S.steps[0].cands[S.steps[0].best] : null;
@@ -401,7 +402,7 @@ function datasets(current) {
 function why(E) {
   if (E.ds === "nfcorpus") return `IsREL agrees with the labels on ${agree(E, E.out.selfrag7b)} of 5 passages`;
   const b = baseline(E), ok = E.out.selfrag7b.final.ok;
-  return `Self-RAG 7B ${E.ds === "asqa" ? pct(ok) + " of the readings" : ok ? "right" : "wrong"}; the baselines ${b == null ? "not run yet" : pct(b) + " right"}`;
+  return `Self-RAG 7B ${E.ds === "asqa" ? pct(ok) + " of the readings" : ok ? "right" : "wrong"}, baselines ${b == null ? "not run yet" : pct(b) + " right"}`;
 }
 
 function badge(E, ok) {
@@ -415,7 +416,7 @@ function badge(E, ok) {
 
 function chips(r) {
   let n = 0;
-  const text = r.text.replace(/<paragraph>[\s\S]*?<\/paragraph>/g, "").replace(/<\/?s>/g, "");
+  const text = r.text.replace(/<paragraph>[\s\S]*?<\/paragraph>/g, "").replace(/<\/?(s|paragraph)>/g, "");
   return text.split(TOKEN).map((part, j) => {
     if (j % 2 === 0) return esc(part);
     const [g, dist] = r.tokens[n++] || [];
@@ -490,11 +491,13 @@ function pathLine(E, S) {
 function changed(p) {
   const q = p.question.out.selfrag7b, c = p.claim.out.selfrag7b, sup = S => said(kept(S), "sup")[0];
   const tag = l => l ? `<span class="chip ${TONE[l]}">${esc(l)}</span>` : "no passage";
-  return [`${p.question.ds === "popqa" ? "Statement" : "Claim"} instead of question:`,
-    `Retrieve? ${q.p_ret.toFixed(2)} → <b>${c.p_ret.toFixed(2)}</b>`,
-    `IsREL agrees ${agree(p.question, q)} → <b>${agree(p.claim, c)}</b> of 5`,
-    `${tag(sup(q))} → ${tag(sup(c))}`,
-    q.final.ok != null && c.final.ok != null ? `${badge(p.question, q.final.ok)} → ${badge(p.claim, c.final.ok)}` : ""].filter(Boolean).map(x => `<span>${x}</span>`).join("<i>·</i>");
+  const step = (pre, a, b, html = x => x, post = "") => `<span${a === b ? ' class="same"' : ""}>${pre}${html(a)} → ${a === b ? html(b) : `<b>${html(b)}</b>`}${post}</span>`;
+  const ok = q.final.ok != null && c.final.ok != null;
+  return [`<span>${p.question.ds === "popqa" ? "Statement" : "Claim"} instead of question:</span>`,
+    `<span>Retrieve? ${q.p_ret.toFixed(2)} → <b>${c.p_ret.toFixed(2)}</b></span>`,
+    step("IsREL agrees ", agree(p.question, q), agree(p.claim, c), undefined, " of 5"),
+    step("", sup(q), sup(c), tag),
+    ok ? step("", q.final.ok, c.final.ok, x => badge(p.question, x)) : ""].filter(Boolean).join("<i>·</i>");
 }
 
 const SOURCE = {wikipedia: "Wikipedia passages", scifact: "SciFact abstracts", nfcorpus: "NFCorpus abstracts"};
@@ -567,16 +570,16 @@ function later(E, S) {
   const label = ["popqa", "asqa"].includes(E.ds) ? "has the answer" : "relevant";
   const ce = E.ce && order(E.ce), sr = E.ce && done && order(S.steps[0].cands.map(c => c.rel));
   return S.steps.map((st, k) => `<h3><span class="num">${k + 2}</span>${long ? `Segment ${k + 1}` : "One answer per passage"}</h3>`
-    + `<p class="sub">${k ? "Asked for passages again." : "Each critiqued by Self-RAG itself; the best score wins."}${on || k ? "" : " Not used: no retrieval."}${k ? "" : KEY}</p>`
+    + `<p class="sub">${k ? "Asked for passages again." : "Each critiqued by Self-RAG itself. The best score wins."}${on || k ? "" : " Computed for comparison: it did not retrieve."}${k ? "" : KEY}</p>`
     + E.passages.map(([title, text], i) => {
       const c = st.cands[i], best = done && i === st.best;
       return `<div class="cand${best && on ? " best" : ""}" data-d="s${k}c${i}"><div class="row"><span class="pn">${i + 1}</span><span class="ptitle">${esc(title)}</span>`
-        + (E.labels[i] ? `<span class="lab">${label}</span>` : "") + (best ? `<span class="chosen">kept</span>` : "")
+        + (E.labels[i] ? `<span class="lab">${label}</span>` : "") + (best ? `<span class="chosen">${on ? "kept" : "best, unused"}</span>` : "")
         + `<span class="sc">${c ? c.score.toFixed(2) : ""}</span>${c ? bar(c) : ""}</div>`
         + (c ? `<div class="txt">${chips(c)} ${badge(E, c.ok)}</div>` : `<div class="txt pending">reading…</div>`)
         + `<div class="more"><p>${esc(text)}</p>`
         + (ce ? `<span class="score">BM25 #${i + 1} · Cross-encoder #${ce[i]} · Self-RAG #${sr ? sr[i] : "…"} of ${E.passages.length}</span>` : "")
-        + (c ? `<span class="score">IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ IsUSE ${c.use.toFixed(2)} + fluency ${c.seq.toFixed(2)} = <b>${c.score.toFixed(2)}</b></span>` : "")
+        + (c ? `<span class="score">fluency ${c.seq.toFixed(2)} + IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ × IsUSE ${c.use.toFixed(2)} = <b>${c.score.toFixed(2)}</b></span>` : "")
         + `</div></div>`;
     }).join("")).join("");
 }
@@ -934,7 +937,7 @@ $("tabs").onclick = e => {
 $("pins").onclick = $("scen").onclick = e => { const b = e.target.closest("button"); if (b) show(ds, b.dataset.q); };
 $("where").onclick = e => {
   const b = e.target.closest("button[data-set]");
-  if (b) show(ds, ds === "gen" ? PICKS[b.dataset.set].hero.id : EPICKS[b.dataset.set].hero.question.pair);
+  if (b) show(ds, ds === "gen" ? PICKS[b.dataset.set].hero.id : (EPICKS[b.dataset.set].hero ?? EPICKS[b.dataset.set].first).question.pair);
 };
 $("sizes").onclick = e => { const b = e.target.closest("button"); if (b && cur) { size = b.dataset.size; showGen(GEN.find(E => E.id === cur)); } };
 $("list").onclick = e => { const li = e.target.closest("li[data-q]"); if (li) show(ds, li.dataset.q); };
