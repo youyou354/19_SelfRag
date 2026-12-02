@@ -1,6 +1,6 @@
 # Demo: Self-RAG as a reranker, side by side with the spring cross-encoder
 
-`demo/demo.html` opens offline in any browser. `python pairs/19-self-rag/demo/live.py` serves the same page with a question box that answers or ranks any query on a laptop CPU (about a minute to answer, 75 s to rank ten documents, with nothing else running). Each query shows the top 10 of BM25, the cross-encoder and Self-RAG. The two rerankers start from BM25's order and move to their own (↻ Replay). Green: labelled relevant. Click a document for its text and, in the Self-RAG column, the prompt the model read and its P([Relevant]).
+`demo/demo.html` opens offline in any browser. `python pairs/19-self-rag/demo/live.py` serves the same page with a question box that answers or ranks any query on a laptop CPU (about a minute to answer, 75 s to rank ten documents, with nothing else running). Each query shows the top 10 of BM25, the cross-encoder and Self-RAG. The two rerankers start from BM25's order and move to their own (↻ Replay). Green: labelled relevant. Click a document for its text and, in the Self-RAG column, the prompt the model read and its P([Relevant]). On every tab, each Hero and Failure has a line under the question saying why it wins or fails (`REASONS` in `demo/demo.html`).
 
 ## Hero: SciFact 768
 

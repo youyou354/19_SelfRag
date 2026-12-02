@@ -119,6 +119,7 @@ table.t{width:100%;max-width:880px;border-collapse:collapse;font-size:13px}
 .t button{margin-left:8px;font-size:12px;color:var(--accent)}
 .model{display:grid;grid-template-columns:190px minmax(0,1fr) 110px;gap:18px;align-items:baseline;padding:14px 16px;border-bottom:1px solid var(--line)}
 .model .name{font-size:14px;font-weight:600}
+.model .name small{display:block;margin-top:2px;font-size:11.5px;font-weight:400;color:var(--muted)}
 .model>:last-child{text-align:right}
 .model.sr{margin:6px 0;background:var(--accent-soft);border-bottom:0;border-radius:12px}
 .missing{margin:10px 16px 0;font-size:12.5px;color:var(--faint)}
@@ -166,6 +167,10 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .cand .txt{margin-top:3px}
 .tag{display:inline-block;padding:0 7px;font-size:11px;font-weight:700;color:var(--bg);background:var(--muted);border-radius:999px}
 .tag.hero{background:var(--up)}.tag.fail{background:var(--down)}.tag.normal{background:var(--accent)}
+.reason{max-width:860px;margin:-16px 0 28px;padding-left:12px;border-left:3px solid var(--line);font-size:14px;line-height:1.5;color:var(--muted)}
+.reason:empty{display:none}
+.reason.hero{border-color:var(--up)}.reason.fail{border-color:var(--down)}
+.reason.hero b{color:var(--up)}.reason.fail b{color:var(--down)}
 .forms{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .form{padding:20px 22px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
 .form h4{margin:0 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--faint)}
@@ -192,7 +197,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .key i{width:8px;height:8px;margin-left:6px;border-radius:2px}
 .k-f{background:var(--faint)}.k-r{background:var(--rel)}.k-s{background:var(--accent)}.k-u{background:var(--mid)}
 .doc .val{float:right;margin-left:8px;font-size:11.5px;line-height:1.6;color:var(--faint);font-variant-numeric:tabular-nums}
-@media (max-height:820px) and (min-width:901px){main{padding-top:16px}#askstatus{margin:6px 20px 14px}h1{margin:4px 0 16px;font-size:21px}#scen{margin:6px 0 2px}.doc{padding-top:5px;padding-bottom:5px}.doc::before{top:5px}.doc b{-webkit-line-clamp:1}h2{padding-bottom:6px}}
+@media (max-height:820px) and (min-width:901px){main{padding-top:16px}#askstatus{margin:6px 20px 14px}h1{margin:4px 0 16px;font-size:21px}.reason{margin:-8px 0 16px;font-size:13px}#scen{margin:6px 0 2px}.doc{padding-top:5px;padding-bottom:5px}.doc::before{top:5px}.doc b{-webkit-line-clamp:1}h2{padding-bottom:6px}}
 @media (max-width:900px){header{gap:14px;padding:0 16px}main{padding:20px 16px 60px}#ask{flex-wrap:wrap;border-radius:16px}#cols,.forms{grid-template-columns:1fr}.model{grid-template-columns:1fr;gap:4px}.model>:last-child{text-align:left}#help dl{grid-template-columns:1fr}#nav{flex-wrap:wrap}#where{order:5;flex-basis:100%;margin:6px 0 0}}
 @media (max-width:480px){header{gap:10px;padding:0 12px}.brand{display:none}#tabs{gap:14px;font-size:13.5px}}
 </style>
@@ -222,6 +227,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>nDCG@10</dt><dd>1: the relevant documents fill the top. 0: none in the top 10.</dd>
       <dt>Click</dt><dd>A document's text, its scores, and what Self-RAG read.</dd>
       <dt>← →</dt><dd>Previous, next query: from Self-RAG's biggest gain over the cross-encoder to its biggest loss.</dd>
+      <dt>Hero, Failure</dt><dd>The biggest gain and loss. The line under the query says why.</dd>
       <dt>↻ Replay</dt><dd>The documents start in BM25's order and move to each reranker's.</dd>
     </dl>
     <dl id="help-gen" hidden>
@@ -229,18 +235,20 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>+ retrieval</dt><dd>Standard RAG: the 5 passages pasted before the question.</dd>
       <dt>ChatGPT</dt><dd>The same prompts through OpenAI's API.</dd>
       <dt>Llama2-FT 7B</dt><dd>Not released by the authors.</dd>
-      <dt>Self-RAG</dt><dd>Retrieves only if needed, writes one answer per passage, critiques each with reflection tokens, keeps the best.</dd>
+      <dt>Self-RAG, adaptive</dt><dd>Retrieves only if P(Retrieval) &gt; 0.2, the paper's δ: then one answer per passage, each critiqued with reflection tokens, the best kept. Otherwise it answers from memory.</dd>
+      <dt>No passages</dt><dd>Self-RAG with [No Retrieval] written for it: its answer from memory, ending where it asks for a passage.</dd>
       <dt>Tokens</dt><dd>IsREL: is the passage relevant? IsSUP: does it support the answer? IsUSE: how useful is the answer, 1 to 5. Hover one for its probability.</dd>
       <dt>Score</dt><dd>IsREL + IsSUP + ½ IsUSE + fluency.</dd>
       <dt>✓ ✗</dt><dd>PopQA: contains a gold answer. SciFact: right verdict. ASQA: readings answered. NFCorpus: judge by reading.</dd>
       <dt>Path</dt><dd>Under the question: retrieve or not, the passage kept, its reflection tokens, the verdict.</dd>
-      <dt>Hero, fail</dt><dd>Self-RAG's biggest gain and loss against the baselines, for each dataset. The row below picks one example per Self-RAG path.</dd>
+      <dt>Hero, fail</dt><dd>Self-RAG's biggest gain and loss against the baselines, for each dataset, with the reason under the question. The row below picks one example per Self-RAG path.</dd>
     </dl>
     <dl id="help-exp" hidden>
       <dt>Why</dt><dd>Our reranker gives Self-RAG each query as an instruction. Does a claim instead of a question change its judgments?</dd>
       <dt>Phrasings</dt><dd>SciFact claims become "Is it true that …?", PopQA questions a statement to complete, NFCorpus questions hand-written claims. Same 5 passages.</dd>
       <dt>Retrieve?</dt><dd>P(Retrieval), step 1 of Self-RAG.</dd>
       <dt>IsREL agrees</dt><dd>Passages where P([Relevant]) > 0.5 matches the label.</dd>
+      <dt>Hero, Failure</dt><dd>Where the claim helps or hurts Self-RAG most, and why.</dd>
     </dl>
   </div>
   <div id="nav">
@@ -258,6 +266,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <div id="scen" hidden></div>
   <div id="rerank">
     <h1 id="qtext"></h1>
+    <p class="reason"></p>
     <div id="cols"></div>
     <details id="reld"><summary id="relsum"></summary><div id="rel"></div></details>
   </div>
@@ -265,6 +274,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
     <h1 id="gq"></h1>
     <div id="gold"></div>
     <div id="path" class="path"></div>
+    <p class="reason"></p>
     <div id="answers"></div>
     <div class="how">
       <div class="row"><span>How Self-RAG answered</span><span id="sizes"></span></div>
@@ -275,6 +285,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <div id="exp" hidden>
     <h1 id="eh"></h1>
     <div id="change" class="path"></div>
+    <p class="reason"></p>
     <div id="forms" class="forms"></div>
     <details><summary>Per passage</summary><table id="ptable" class="t"></table></details>
     <details><summary id="expsum">All examples</summary><div id="expall"></div></details>
@@ -312,7 +323,7 @@ const TONE = {"Relevant": "good", "Irrelevant": "bad", "Fully supported": "good"
 const TOKEN = /\[(Retrieval|No Retrieval|Continue to Use Evidence|Relevant|Irrelevant|Fully supported|Partially supported|No support \/ Contradictory|Utility:\d)\]/;
 const CUT = /\S+\s+\S+\s+\S*[\w,]\s*$/;
 const ROWS = [["Llama2 7B", "llama2", "closed"], ["ChatGPT", "chatgpt", "closed"], ["Llama2 7B + retrieval", "llama2", "rag"],
-  ["Llama2-FT 7B + retrieval"], ["Ret-ChatGPT", "chatgpt", "rag"], ["Self-RAG 7B", "selfrag7b"], ["Self-RAG 13B", "selfrag13b"]];
+  ["Llama2-FT 7B + retrieval"], ["Ret-ChatGPT", "chatgpt", "rag"], ["Self-RAG 7B, adaptive", "selfrag7b"], ["Self-RAG 13B, adaptive", "selfrag13b"]];
 const MISSING = {llama2: "not run", chatgpt: "needs an OpenAI API key", selfrag13b: "needs a 10 GB GPU"};
 const TORD = {hero: 0, fail: 1, normal: 2};
 let size = "selfrag7b";
@@ -405,6 +416,38 @@ function pinsFor(k, id) {
     ...mine.filter(q => q !== hero && q !== fail).map((q, i) => ["Backup " + (i + 1), q])];
 }
 
+const REASONS = {
+  scifact: {
+    "768": "The relevant abstract, on NT5C2 and chemotherapy resistance, shares few words with the claim: BM25 ranks it 8th, the cross-encoder 12th. Our reading: Self-RAG knows that NT5C2, like TPMT, acts on thiopurines. The margin is thin: 0.967 against 0.953.",
+    "294": "Every candidate is about yeast. IsREL asks whether a passage is on topic, so ten yeast abstracts score 0.87 to 0.99 and the one about crossover hot spots (0.85) drops to 11th. The cross-encoder ranks it 1st."},
+  nfcorpus: {
+    "PLAIN-2830": "The highly relevant abstract is a brain imaging study of how sucrose and a sweetener reach the taste pathways. Self-RAG ranks it 1st (0.990 against 0.980). The cross-encoder ranks it 5th, behind abstracts on the side effects of aspartame.",
+    "PLAIN-2081": "A two-word query. Self-RAG prefers abstracts on food quality (strawberries 0.89, lamb meat 0.80, spinach 0.78) to the one on the shelf life of cooking oils (0.73, 5th). The cross-encoder ranks that one 1st: “shelf-life” is in its title."},
+  gen: {
+    "popqa:251876": "Llama2 guesses Boston, and with the passages it copies them back. Self-RAG writes one answer per passage, and all five are tagged Relevant and Fully supported. Only the scores separate them: Hobart 3.40, Chicago 3.39.",
+    "popqa:5353264": "Self-RAG skips retrieval (0.10, below 0.2) and answers from memory: a fictional character. With the passages its best answer, the Academy Award statuette (3.12), would have been right. Llama2 says the United States either way.",
+    "asqa:7089015503030534342": "Self-RAG writes “Simon & Garfunkel”, as the passages do, and covers 2 of the 3 readings. Llama2 from memory writes “Simon and Garfunkel” and scores 0: the metric looks for the exact words. Llama2 with the passages ties with Self-RAG.",
+    "asqa:-7013890438520559398": "From the Josef Bican passage Self-RAG writes a right answer, but IsSUP tags it No support (0.20). Pelé, from the rivalry passage, gets 0.26 and wins, 2.32 against 2.30. Llama2 with the passages lists their titles, Bican among them, and gets one reading.",
+    "scifact:48": "From memory both models say true. With each of the five abstracts, even the unrelated ones, Self-RAG says false, which is right. None of them gives the count: the one kept is a single case report, tagged Fully supported.",
+    "scifact:5": "The first abstract is the evidence: 493 per million, which is 1 in 2000. Self-RAG reads it, says false and tags it Fully supported (0.88). It says false with every vCJD abstract, as on the hero claim. Llama2 from memory says true.",
+    "nfcorpus:PLAIN-196": "IsREL gives the three abstracts on titanium dioxide 0.91 to 0.98, and the one on sulphur dioxide 0.08. Its one miss is a review of diet and bowel disease, labelled relevant, that never names titanium dioxide (0.42).",
+    "nfcorpus:PLAIN-143": "All five abstracts are about dentistry, and IsREL calls four of them relevant (0.81 to 0.99). Only one is about X-rays. The answer comes from a nutrition abstract and is tagged No support."},
+  exp: {
+    "popqa:5353264": "Neither form retrieves. “Oscar is located in” calls for a place, and from memory the model completes it with the United States. The question lets it read Oscar as a fictional character.",
+    "popqa:251876": "Hobart and Chicago were 0.01 apart as answers to the question. The statement shifts the scores and Chicago wins, 3.42 against 3.29.",
+    "nfcorpus:PLAIN-196": "The claim lifts the review of diet and bowel disease from 0.42 to 0.60, above 0.5, so IsREL agrees with all 5 labels. The answer gets worse: every candidate says it is not sure what the claim refers to."}
+};
+
+function explain(k, id) {
+  const pin = pinsFor(k, id).find(p => p[1] === id && (p[0] === "Hero" || p[0] === "Failure")), text = pin && REASONS[k]?.[id];
+  const hero = pin?.[0] === "Hero", lead = k === "exp" ? `Why the rewording ${hero ? "helps" : "hurts"}.` : `Why it ${hero ? "wins" : "fails"}.`;
+  document.querySelectorAll(".reason").forEach(el => {
+    el.className = "reason" + (text ? hero ? " hero" : " fail" : "");
+    el.innerHTML = text ? `<b>${lead}</b> ${text}` : "";
+  });
+  if (text && !calm.matches) rise(document.querySelectorAll(".reason:not(:empty)"), 0, 250);
+}
+
 function datasets(current) {
   return Object.keys(DSN).filter(n => (ds === "gen" ? PICKS : EPICKS)[n])
     .map(n => `<button data-set="${n}" class="${n === current ? "on" : ""}" title="${ds === "gen" ? TASK[n] : ""}">${DSN[n]}</button>`).join("");
@@ -425,6 +468,7 @@ function badge(E, ok) {
   return ok ? `<span class="ok">✓ right</span>` : `<span class="ko">✗ wrong</span>`;
 }
 
+const decided = S => `<small>${retrieves(S) ? "retrieves" : "no retrieval"}: ${S.p_ret.toFixed(2)} ${retrieves(S) ? ">" : "≤"} ${S.threshold}</small>`;
 const asks = r => r.more ? `<span class="asks" title="Self-RAG writes [Retrieval] here: it wants a passage for its next sentence. This answer gets none, so it ends.">asks for a passage here, gets none</span>` : "";
 
 function chips(r) {
@@ -520,7 +564,7 @@ const writing = `<span class="pending">writing…</span>`;
 function liveRows() {
   const base = [["llama2", "Llama2 7B"], ["chatgpt", "ChatGPT"]].filter(([k]) => status?.[k]);
   return [...base.map(([k, n]) => [n, k, "closed"]), ["Self-RAG 7B, no passages", "selfrag7b", "off"],
-    ...base.map(([k, n]) => [n + " + retrieval", k, "rag"]), ["Self-RAG 7B", "selfrag7b"]];
+    ...base.map(([k, n]) => [n + " + retrieval", k, "rag"]), ["Self-RAG 7B, adaptive", "selfrag7b"]];
 }
 
 function showGen(E) {
@@ -531,12 +575,12 @@ function showGen(E) {
   $("gold").textContent = E.ds === "popqa" ? "Gold: " + E.gold.slice(0, 4).join(", ") + (E.gold.length > 4 ? ", …" : "")
     : E.ds === "asqa" ? "Gold: " + E.gold.map(g => g[0]).join("; ") : E.ds === "scifact" ? `Gold: ${E.gold}` : "";
   $("answers").innerHTML = (live ? liveRows() : ROWS).map(([name, key, kind]) => {
-    const o = key && E.out[key], r = o && (kind ? o[kind] : o.final), pending = !r && E.pending?.has(key);
+    const o = key && E.out[key], r = o && (kind ? o[kind] : o.final || (!retrieves(o) && o.off)), pending = !r && E.pending?.has(key);
     if (!r && !pending) return missing.push(`<span title="${key ? MISSING[key] : "not released by the authors"}">${name}</span>`), "";
     const link = r && !kind && key === size ? ` data-d="${retrieves(o) ? "s0c" + o.steps[0].best : "off"}"` : "";
     const sr = key.startsWith("selfrag"), plain = !sr && r && r.text.replace(/`+/g, "").trim();
     const body = pending ? writing : sr ? chips(r) + (kind === "off" ? asks(r) : "") : plain ? esc(plain) + (CUT.test(plain) ? "…" : "") : "<i>(empty)</i>";
-    return `<div class="model${sr && !kind ? " sr" : ""}"${link}><div class="name" title="${esc(key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt || "" : "")}">${name}</div>`
+    return `<div class="model${sr && !kind ? " sr" : ""}"${link}><div class="name" title="${esc(key === "chatgpt" ? EXD.models.chatgpt || status?.chatgpt || "" : "")}">${name}${sr && !kind ? decided(o) : ""}</div>`
       + `<div class="txt${plain && plain.length > 240 ? " fold" : ""}">${body}</div><div>${r ? badge(E, r.ok) : ""}</div></div>`;
   }).join("") + (missing.length ? `<p class="missing">Not run: ${missing.join(", ")}</p>` : "");
   if (!E.out[size]) size = "selfrag7b";
@@ -685,6 +729,7 @@ function showLive(mode) {
   L.view = mode;
   ds = "live"; cur = null; pinned = null;
   summary();
+  explain(ds, null);
   history.replaceState(null, "", "#");
   if (mode === "rank") {
     setMode("rank");
@@ -964,6 +1009,7 @@ function show(name, id) {
     nav(`query ${esc(id)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder${REPLAY}`, true);
     replay();
   }
+  explain(name, id);
 }
 
 const SUGGEST = {
