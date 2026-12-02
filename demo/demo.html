@@ -176,11 +176,14 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .cand .txt{margin-top:3px}
 .tag{display:inline-block;padding:0 7px;font-size:11px;font-weight:700;color:var(--bg);background:var(--muted);border-radius:999px}
 .tag.hero{background:var(--up)}.tag.fail{background:var(--down)}.tag.normal{background:var(--accent)}
-.reason{max-width:860px;margin:-16px 0 28px;padding-left:12px;border-left:3px solid var(--line);font-size:14px;line-height:1.5;color:var(--muted)}
+.reason{max-width:860px;margin:-22px 0 20px;font-size:14px;line-height:1.5;color:var(--muted)}
 .reason:empty{display:none}
-.reason summary{width:auto;font-size:14px}
-.reason p{margin:4px 0 0}
-.reason.hero{border-color:var(--up)}.reason.fail{border-color:var(--down)}
+.reason summary{line-height:1}
+.reason summary::before{content:"▶";width:auto;padding:5px 10px 5px 2px;font-size:13px}
+.reason details[open]>summary::before{content:"▼"}
+.reason.hero summary::before{color:var(--up)}.reason.fail summary::before{color:var(--down)}
+.reason p{margin:2px 0 6px;padding-left:12px;border-left:3px solid var(--line)}
+.reason.hero p{border-color:var(--up)}.reason.fail p{border-color:var(--down)}
 .reason.hero b{color:var(--up)}.reason.fail b{color:var(--down)}
 .forms{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .form{padding:20px 22px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
@@ -460,7 +463,7 @@ function explain(k, id) {
   const hero = pin?.[0] === "Hero", lead = k === "exp" ? `Why the rewording ${hero ? "helps" : "hurts"}.` : `Why it ${hero ? "wins" : "fails"}.`;
   document.querySelectorAll(".reason").forEach(el => {
     el.className = "reason" + (text ? hero ? " hero" : " fail" : "");
-    el.innerHTML = text ? `<details><summary><b>${lead}</b></summary><p>${text}</p></details>` : "";
+    el.innerHTML = text ? `<details><summary title="${lead}" aria-label="${lead}"></summary><p><b>${lead}</b> ${text}</p></details>` : "";
   });
   if (text && !calm.matches) rise(document.querySelectorAll(".reason:not(:empty)"), 0, 250);
 }
