@@ -1,4 +1,4 @@
-# Whole GPU run of pair 19, unattended: setup, then PopQA and ASQA in growing slices, results pushed after each step.
+# Whole GPU run of pair 19, unattended: setup, the reranker, then PopQA and ASQA in growing slices, results pushed after each step.
 # From the testbed root: powershell -NoProfile -ExecutionPolicy Bypass -File pairs\19-self-rag\run_all.ps1
 # Run it again to continue after any stop: finished steps are skipped. Logs in pairs\19-self-rag\logs\
 # -UseActivePython: use the active environment (e.g. a new conda env) instead of .venv; a PyTorch already there is left as it is
@@ -6,7 +6,6 @@
 param([switch]$UseActivePython)
 $ErrorActionPreference = "Continue"
 $pair = "pairs\19-self-rag"
-$logs = "$pair\logs"
 $logs = (New-Item -ItemType Directory -Force "$pair\logs").FullName
 $env:PYTHONUTF8 = "1"
 $env:PYTHONUNBUFFERED = "1"
@@ -90,6 +89,8 @@ function Notebook($name, $file, $n) {
     $env:N = $n
     Run $name "-m IPython --no-banner $file" $pair
 }
+Run "reranker-top20" "$pair\method.py"
+Run "score-top20" "testbed.py score $pair\runs --method `"Self-RAG IsREL (llama2-7b 4-bit), BM25 top-20`" --pair 19-self-rag --against ce"
 foreach ($n in 100, 200, 300) { Notebook "popqa-$n" reproduce.ipynb $n }
 Notebook "asqa-100" asqa.ipynb 100
 Run "examples" "$pair\demo\examples.py --models selfrag7b llama2"
