@@ -25,7 +25,7 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 #ask{display:flex;align-items:center;gap:4px;max-width:780px;padding:5px 5px 5px 20px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
 #ask:focus-within{border-color:var(--accent)}
 #q{flex:1;min-width:0;padding:8px 0;font-size:16px;background:none;border:0;outline:0}
-#corpus{font-size:13px;color:var(--muted);background:none;border:0;outline:0;cursor:pointer;text-align-last:right}
+#corpus,#depth{font-size:13px;color:var(--muted);background:none;border:0;outline:0;cursor:pointer;text-align-last:right}
 #corpus option{background:var(--panel);color:var(--ink)}
 #ask button{position:relative;padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--accent);transition:color .3s}
 #ask button.on{color:var(--bg)}
@@ -86,8 +86,8 @@ ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 .doc.g1,.doc.g2{background:var(--rel-soft);box-shadow:inset 3px 0 var(--rel)}
 .doc.g2{box-shadow:inset 6px 0 var(--rel)}
 .doc.g1::before,.doc.g2::before{color:var(--rel);font-weight:700}
-.doc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;font-weight:500}
-.doc.open b{display:block}
+.doc>b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;font-weight:500}
+.doc.open>b{display:block}
 .twin{display:block;margin-top:2px;font-size:11.5px;color:var(--faint)}
 .more{display:none}
 .open>.more{display:block}
@@ -95,7 +95,9 @@ ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 .more small,.score{display:block;margin-top:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .why{margin-top:6px;padding:8px 10px;background:var(--code);border-radius:8px;font-size:12px}
 .why code{display:block;margin-bottom:6px;white-space:pre-wrap;font:12px/1.4 ui-monospace,Consolas,monospace}
-.why span{display:block}
+.why>span{display:block}
+.why .then{margin-top:10px;color:var(--muted)}
+.why .txt{margin:3px 0 2px;font-size:13px;line-height:1.6}
 .hl{outline:2px solid var(--accent);outline-offset:-2px}
 .wait{padding:14px 0;font-size:13px;color:var(--muted)}
 .bar{height:4px;margin-bottom:8px;background:var(--line);border-radius:2px;overflow:hidden}
@@ -197,7 +199,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .key i{width:8px;height:8px;margin-left:6px;border-radius:2px}
 .k-f{background:var(--faint)}.k-r{background:var(--rel)}.k-s{background:var(--accent)}.k-u{background:var(--mid)}
 .doc .val{float:right;margin-left:8px;font-size:11.5px;line-height:1.6;color:var(--faint);font-variant-numeric:tabular-nums}
-@media (max-height:820px) and (min-width:901px){main{padding-top:16px}#askstatus{margin:6px 20px 14px}h1{margin:4px 0 16px;font-size:21px}.reason{margin:-8px 0 16px;font-size:13px}#scen{margin:6px 0 2px}.doc{padding-top:5px;padding-bottom:5px}.doc::before{top:5px}.doc b{-webkit-line-clamp:1}h2{padding-bottom:6px}}
+@media (max-height:820px) and (min-width:901px){main{padding-top:16px}#askstatus{margin:6px 20px 14px}h1{margin:4px 0 16px;font-size:21px}.reason{margin:-8px 0 16px;font-size:13px}#scen{margin:6px 0 2px}.doc{padding-top:5px;padding-bottom:5px}.doc::before{top:5px}.doc>b{-webkit-line-clamp:1}h2{padding-bottom:6px}}
 @media (max-width:900px){header{gap:14px;padding:0 16px}main{padding:20px 16px 60px}#ask{flex-wrap:wrap;border-radius:16px}#cols,.forms{grid-template-columns:1fr}.model{grid-template-columns:1fr;gap:4px}.model>:last-child{text-align:left}#help dl{grid-template-columns:1fr}#nav{flex-wrap:wrap}#where{order:5;flex-basis:100%;margin:6px 0 0}}
 @media (max-width:480px){header{gap:10px;padding:0 12px}.brand{display:none}#tabs{gap:14px;font-size:13.5px}}
 </style>
@@ -213,6 +215,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <form id="ask">
     <input id="q" placeholder="Ask anything" autocomplete="off">
     <select id="corpus" title="Where the passages come from"><option value="nfcorpus">NFCorpus</option><option value="scifact">SciFact</option><option value="wikipedia">Wikipedia</option></select>
+    <select id="depth" title="How many documents Rank reorders (Wikipedia: at most 20)" hidden><option value="5">5 docs</option><option value="10">10 docs</option><option value="20">20 docs</option><option value="30">30 docs</option></select>
     <span id="modes"><i id="thumb"></i><button value="answer" title="Self-RAG writes an answer">Answer</button><button value="rank" title="BM25, the cross-encoder and Self-RAG rank the passages">Rank</button></span>
   </form>
   <ol id="sugg" hidden></ol>
@@ -225,7 +228,8 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>Self-RAG</dt><dd>Our method: Self-RAG 7B reads each document as a retrieved passage. We rank by P([Relevant]). No generation, no training.</dd>
       <dt>Green</dt><dd>Labelled relevant (thicker: highly relevant). PopQA: the passage holds a gold answer.</dd>
       <dt>nDCG@10</dt><dd>1: the relevant documents fill the top. 0: none in the top 10.</dd>
-      <dt>Click</dt><dd>A document's text, its scores, and what Self-RAG read.</dd>
+      <dt>Click</dt><dd>A document's text, its scores, and what Self-RAG read. In a live ranking, Self-RAG then answers from that document: IsREL, IsSUP and IsUSE.</dd>
+      <dt>Docs</dt><dd>Live: how many BM25 documents to rank, beside the corpus. Self-RAG reads about one every 7 s on a laptop CPU.</dd>
       <dt>← →</dt><dd>Previous, next query: from Self-RAG's biggest gain over the cross-encoder to its biggest loss.</dd>
       <dt>Hero, Failure</dt><dd>The biggest gain and loss. The line under the query says why.</dd>
       <dt>↻ Replay</dt><dd>The documents start in BM25's order and move to each reranker's.</dd>
@@ -624,6 +628,7 @@ function order(values) {
 }
 
 const KEY = `<span class="key">score =<i class="k-f"></i>fluency<i class="k-r"></i>IsREL<i class="k-s"></i>IsSUP<i class="k-u"></i>½ IsUSE</span>`;
+const scoreLine = c => `<span class="score">fluency ${c.seq.toFixed(2)} + IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ × IsUSE ${c.use.toFixed(2)} = <b>${c.score.toFixed(2)}</b></span>`;
 const bar = c => `<span class="stack" title="fluency ${c.seq.toFixed(2)} + IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ IsUSE ${(c.use / 2).toFixed(2)}">`
   + [["f", c.seq], ["r", c.rel], ["s", c.sup], ["u", Math.max(0, c.use) / 2]].map(([k, v]) => `<i class="k-${k}" style="width:${100 * v / 3.5}%"></i>`).join("") + "</span>";
 
@@ -641,7 +646,7 @@ function later(E, S) {
         + (c ? `<div class="txt">${chips(c)} ${badge(E, c.ok)}</div>` : `<div class="txt pending">reading…</div>`)
         + `<div class="more"><p>${esc(text)}</p>`
         + (ce ? `<span class="score">BM25 #${i + 1} · Cross-encoder #${ce[i]} · Self-RAG #${sr ? sr[i] : "…"} of ${E.passages.length}</span>` : "")
-        + (c ? `<span class="score">fluency ${c.seq.toFixed(2)} + IsREL ${c.rel.toFixed(2)} + IsSUP ${c.sup.toFixed(2)} + ½ × IsUSE ${c.use.toFixed(2)} = <b>${c.score.toFixed(2)}</b></span>` : "")
+        + (c ? scoreLine(c) : "")
         + `</div></div>`;
     }).join("")).join("");
 }
@@ -651,47 +656,71 @@ function later(E, S) {
 let session = null, calling = false, waiting = [];
 
 function grant() {
-  waiting = waiting.filter(w => w.L === session);
+  waiting = waiting.filter(w => w.L === session && !w.J.dead);
   if (calling || !waiting.length) return;
-  const quick = waiting.findIndex(w => w.quick), i = quick > -1 ? quick : Math.max(0, waiting.findIndex(w => w.mode === session.view));
+  const order = w => w.quick ? 0 : w.now ? 1 : w.J.mode === session.view ? 2 : 3;
+  const i = waiting.reduce((b, w, j) => order(w) < order(waiting[b]) ? j : b, 0);
   calling = true;
   waiting.splice(i, 1)[0].go();
 }
 
-async function call(L, mode, url, body) {
-  await new Promise(go => { waiting.push({L, mode, go, quick: url === "api/rank" || url === "api/ask"}); grant(); });
+async function call(L, J, url, body, now = false) {
+  await new Promise(go => { waiting.push({L, J, go, now, quick: url === "api/rank" || url === "api/ask"}); grant(); });
   try { return await post(url, body); } finally { calling = false; setTimeout(grant); }
 }
 
+const job = mode => ({mode, n: 0, read: 0, time: 0, done: false});
+const depth = () => +$("depth").value || status?.depth || 10;
+
+function run(L, mode) {
+  const J = L[mode];
+  (mode === "rank" ? rankLive : askLive)(L, J).catch(err => { J.error = err.message; J.done = true; update(L, J); });
+}
+
 function start(q, corpus, mode) {
-  const job = m => ({mode: m, n: 0, read: 0, time: 0, done: false});
-  session = {q, corpus, view: mode, rank: job("rank"), answer: job("answer")};
+  session = {q, corpus, depth: depth(), view: mode, rank: job("rank"), answer: job("answer")};
   showLive(mode);
-  const L = session, run = {rank: rankLive, answer: askLive}, fail = J => err => { J.error = err.message; J.done = true; update(L, J); };
-  [mode, mode === "rank" ? "answer" : "rank"].forEach(m => run[m](L, L[m]).catch(fail(L[m])));
+  [mode, mode === "rank" ? "answer" : "rank"].forEach(m => run(session, m));
+}
+
+function rerank(L) {
+  L.rank.dead = true;
+  L.rank = job("rank");
+  L.depth = depth();
+  run(L, "rank");
 }
 
 async function rankLive(L, R) {
-  const r = await call(L, "rank", "api/rank", {q: L.q, corpus: L.corpus});
+  const r = await call(L, R, "api/rank", {q: L.q, corpus: L.corpus, k: L.depth});
   R.time += r.time;
   if (!r.ids.length) return R.empty = R.done = true, update(L, R);
   const ids = R.ids = r.ids, s = Object.fromEntries(ids.map((d, i) => [d, [i + 1, r.bm25[i], r.ce[i]]])), stepN = status.device.startsWith("CPU") ? 1 : 4;
   R.n = ids.length;
-  R.Q = {t: L.q, n: null, g: [], s, docs: r.docs, r: [ids.slice(0, 10), [...ids].sort((a, b) => s[b][2] - s[a][2]).slice(0, 10), []]};
+  R.Q = {t: L.q, n: null, g: [], s, docs: r.docs, live: true, ans: {}, r: [ids, [...ids].sort((a, b) => s[b][2] - s[a][2]), []]};
   update(L, R, true);
   while (R.read < R.n) {
-    const out = await call(L, "rank", "api/isrel", {q: L.q, passages: ids.slice(R.read, R.read + stepN).map(d => r.docs[d])});
+    const out = await call(L, R, "api/isrel", {q: L.q, passages: ids.slice(R.read, R.read + stepN).map(d => r.docs[d])});
     R.time += out.time;
     out.scores.forEach((p, j) => s[ids[R.read + j]][3] = p);
     R.read += out.scores.length;
-    R.Q.r[2] = ids.filter(d => s[d][3] != null).sort((a, b) => s[b][3] - s[a][3]).slice(0, 10);
+    R.Q.r[2] = ids.filter(d => s[d][3] != null).sort((a, b) => s[b][3] - s[a][3]);
     R.done = R.read >= R.n;
     update(L, R);
   }
 }
 
+async function askDoc(d) {
+  const L = session, R = L?.rank, Q = R?.Q;
+  if (!Q || d in Q.ans) return;
+  Q.ans[d] = null;
+  update(L, R);
+  try { Q.ans[d] = await call(L, R, "api/cand", {q: L.q, passage: Q.docs[d]}, true); }
+  catch (err) { Q.ans[d] = {error: err.message}; }
+  update(L, R);
+}
+
 async function askLive(L, A) {
-  const r = await call(L, "answer", "api/ask", {q: L.q, corpus: L.corpus});
+  const r = await call(L, A, "api/ask", {q: L.q, corpus: L.corpus});
   A.time += r.time;
   if (!r.passages.length) return A.empty = A.done = true, update(L, A);
   const S = {...r.first, off: null, steps: [{cands: [], best: null}], final: null}, cands = S.steps[0].cands;
@@ -699,11 +728,11 @@ async function askLive(L, A) {
   A.E = {id: "live", ds: "live", corpus: L.corpus, q: L.q, inst: L.q, passages: r.passages, ce: r.ce, labels: r.passages.map(() => 0), gold: null,
     out: {selfrag7b: S}, pending: new Set(["selfrag7b", ...["llama2", "chatgpt"].filter(k => status[k])])};
   update(L, A);
-  S.off = await call(L, "answer", "api/off", {q: L.q});
+  S.off = await call(L, A, "api/off", {q: L.q});
   A.time += S.off.time;
   update(L, A);
   while (A.read < A.n) {
-    cands[A.read] = await call(L, "answer", "api/cand", {q: L.q, passage: r.passages[A.read]});
+    cands[A.read] = await call(L, A, "api/cand", {q: L.q, passage: r.passages[A.read]});
     A.time += cands[A.read++].time;
     update(L, A);
   }
@@ -712,7 +741,7 @@ async function askLive(L, A) {
   A.E.pending.delete("selfrag7b");
   if (A.E.pending.size) {
     update(L, A);
-    const {time, ...out} = await call(L, "answer", "api/base", {q: L.q, passages: r.passages});
+    const {time, ...out} = await call(L, A, "api/base", {q: L.q, passages: r.passages});
     A.time += time;
     Object.assign(A.E.out, out);
     A.E.pending.clear();
@@ -722,7 +751,7 @@ async function askLive(L, A) {
 }
 
 function update(L, J, first) {
-  if (L !== session) return;
+  if (L !== session || J.dead) return;
   if (J.mode === L.view) J.mode === "rank" ? drawRank(L, first) : drawAnswer(L);
   tell(L);
 }
@@ -759,7 +788,7 @@ function drawRank(L, first) {
   nav(`Your query · ${wiki ? "Wikipedia" : "BM25"} top ${R.n} · no labels${R.done ? REPLAY : ""}`, false);
   R.Q.p = R.done ? null : `<div class="bar"><i style="width:${100 * R.read / R.n}%"></i></div>reading ${R.read + 1} of ${R.n}`;
   if (first) render(R.Q), replay(R.read ? [1, 2] : [1]);
-  else flip($("col2"), column(R.Q, 2));
+  else flip($("col2"), column(R.Q, 2)), mark();
 }
 
 function drawAnswer(L) {
@@ -848,12 +877,16 @@ function card(Q, d, s, g, twin) {
   const first = bm == null ? Q.first?.[0] ?? "Wikipedia" : "BM25";
   const meta = s === 0 ? (bm == null ? `${first} #${bmRank}` : `BM25 score ${bm.toFixed(1)}`) : `${first} #${bmRank} · `
     + (s === 1 ? `score ${ce.toFixed(2)}` : `P(Relevant) ${prel.toFixed(3)}` + (sup == null ? "" : ` · IsSUP ${sup.toFixed(2)}`));
-  const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc((title + " " + text).slice(0, 90))}…&lt;/paragraph&gt;</code>`
-    + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span></div>`;
+  const c = Q.ans?.[d], reply = s !== 2 || !Q.ans || !(d in Q.ans) ? ""
+    : !c ? `<p class="pending">Self-RAG is writing its answer from this passage…</p>` : c.error ? `<p class="pending">${esc(c.error)}</p>`
+    : `<span class="then">then it writes:</span><div class="txt">${chips(c)}</div>${scoreLine(c)}`;
+  const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc(title)}\n${esc(text)}`
+    + `${!Q.live && text.length >= 400 ? "…" : ""}&lt;/paragraph&gt;</code>`
+    + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span>${reply}</div>`;
   const val = s === 0 ? bm?.toFixed(1) : s === 1 ? ce.toFixed(2) : prel?.toFixed(3);
   return `<li class="doc${g ? " g" + g : ""}" data-d="${esc(d)}"><span class="val">${val ?? ""}</span><b>${esc(title || "(untitled)")}</b>`
     + (twin ? `<small class="twin">copy of ${esc(twin)}: NFCorpus stores it twice</small>` : "")
-    + `<div class="more"><p>${esc(text)}</p><small>${meta}</small>${why}</div></li>`;
+    + `<div class="more">${s === 2 ? "" : `<p>${esc(text)}</p>`}<small>${meta}</small>${why}</div></li>`;
 }
 
 const WHAT = ["word overlap", "MiniLM trained on MS MARCO", "P([Relevant]) after reading"];
@@ -865,6 +898,7 @@ function column(Q, s) {
     + `${Q.n ? `<span class="n"><b>${Q.n[s].toFixed(2)}</b><small>nDCG@10</small></span>` : ""}</h2>`
     + (s === 2 && Q.p ? `<div class="wait">${Q.p}</div>` : "") + `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d], twin(d))).join("")}</ol>`;
 }
+
 
 function flip(el, html) {
   const top = d => d.getBoundingClientRect().top, was = new Map([...el.querySelectorAll(".doc")].map(d => [d.dataset.d, top(d)]));
@@ -964,6 +998,7 @@ function pill(mode) {
   const t = $("thumb"), b = $("modes").querySelector(`[value="${mode}"]`), first = !t.style.width;
   $("modes").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
   if (first) t.style.transition = "none";
+  $("depth").hidden = mode !== "rank" || !status;
   t.style.left = b.offsetLeft + "px"; t.style.width = b.offsetWidth + "px";
   if (first) t.offsetWidth, t.style.transition = "";
 }
@@ -1087,6 +1122,7 @@ main.onclick = e => {
   if (e.target.closest(".txt.fold")) return e.target.closest(".txt").classList.toggle("fold");
   const el = e.target.closest("[data-d]");
   if (el) { pinned = pinned === el.dataset.d ? null : el.dataset.d; mark(el.dataset.d); }
+  if (el && pinned && shownQ?.ans && el.closest("#col2")) askDoc(pinned);
 };
 document.addEventListener("click", e => { if (!$("nav").contains(e.target)) browse(false); });
 $("tabs").onclick = e => {
@@ -1129,7 +1165,10 @@ $("ask").onsubmit = e => {
   closeSugg();
   const q = $("q").value.trim(), corpus = $("corpus").value, mode = e.submitter?.value === "rank" ? "rank" : "answer", say = t => $("askstatus").textContent = t;
   if (!q) return;
-  if (session?.q === q && session.corpus === corpus) return showLive(mode);
+  if (session?.q === q && session.corpus === corpus) {
+    if (mode === "rank" && depth() !== session.depth) rerank(session);
+    return showLive(mode);
+  }
   const hit = known(q, corpus, mode);
   if (hit) return show(...hit), say(mode === "rank" ? "A test query: precomputed, with its labels." : "One of the precomputed examples.");
   if (!status) return say("Offline: only the precomputed queries. Press / to search them.");
@@ -1162,6 +1201,7 @@ else if (GEN.length) show("gen", GEN[0].id);
 else { summary(); setMode("none"); }
 (location.protocol === "file:" ? Promise.resolve(null) : fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null)).then(st => {
   status = st;
+  if (st) $("depth").value = String(st.depth || 10), $("depth").hidden = shownMode !== "rank";
   $("askstatus").textContent = !st ? "Offline: the precomputed queries only. Start live.py to ask your own."
     : st.device.startsWith("CPU") ? "Self-RAG on CPU · about a minute per answer" : `Self-RAG on ${st.device}`;
   $("q").focus();

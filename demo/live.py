@@ -93,7 +93,7 @@ def main(args):
         from openai import OpenAI
         chat = OpenAI()
     status = {"device": torch.cuda.get_device_name(0) if gpu else "CPU (llama.cpp)", "llama2": bool(llama),
-              "chatgpt": args.openai_model if chat else None}
+              "chatgpt": args.openai_model if chat else None, "depth": depth}
 
     def timed(f):
         def run(**kw):
@@ -120,9 +120,15 @@ def main(args):
     def off(q):
         return sr.off(q, MAX_NEW)
 
+    written = {}
+
     @timed
     def cand(q, passage):
-        return sr.continuations(sr.head(q), [passage], 1, MAX_NEW)[0]
+        """Self-RAG's answer from one passage, kept: Answer and a document opened in Rank can ask for the same one."""
+        key = (q, *passage)
+        if key not in written:
+            written[key] = sr.continuations(sr.head(q), [passage], 1, MAX_NEW)[0]
+        return written[key]
 
     @timed
     def base(q, passages):
@@ -134,12 +140,13 @@ def main(args):
         return out
 
     @timed
-    def rank(q, corpus):
+    def rank(q, corpus, k=None):
+        n = max(1, min(int(k or depth), 50))
         if corpus == "wikipedia":
-            docs = {t: [t, x] for t, x in wikipedia(q, depth)}
+            docs = {t: [t, x] for t, x in wikipedia(q, min(n, 20))}  # its extracts API returns at most 20
             ids, bm = list(docs), [None] * len(docs)
         else:
-            top, s = bm25(q, corpus, depth)
+            top, s = bm25(q, corpus, n)
             ids, bm = [index[corpus]["ids"][j] for j in top], s[top].tolist()
             docs = {index[corpus]["ids"][j]: index[corpus]["docs"][j] for j in top}
         c = ce.predict([[q, docs[d][0] + " " + docs[d][1]] for d in ids], show_progress_bar=False).tolist() if ids else []
