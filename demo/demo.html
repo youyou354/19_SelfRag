@@ -497,7 +497,7 @@ function changed(p) {
   const tag = l => l ? `<span class="chip ${TONE[l]}">${esc(l)}</span>` : "no passage";
   const step = (pre, a, b, html = x => x, post = "") => `<span${a === b ? ' class="same"' : ""}>${pre}${html(a)} → ${a === b ? html(b) : `<b>${html(b)}</b>`}${post}</span>`;
   const ok = q.final.ok != null && c.final.ok != null;
-  return [`<span>${p.question.ds === "popqa" ? "Statement" : "Claim"} instead of question:</span>`,
+  return `<span>${p.question.ds === "popqa" ? "Statement" : "Claim"} instead of question:</span> ` + [
     `<span>Retrieve? ${q.p_ret.toFixed(2)} → <b>${c.p_ret.toFixed(2)}</b></span>`,
     step("IsREL agrees ", agree(p.question, q), agree(p.claim, c), undefined, " of 5"),
     step("", sup(q), sup(c), tag),
