@@ -734,7 +734,7 @@ async function askDoc(d) {
   if (!Q || d in Q.ans) return;
   Q.ans[d] = null;
   update(L, R);
-  try { Q.ans[d] = await call(L, R, "api/cand", {q: L.q, passage: Q.docs[d]}, true); }
+  try { Q.ans[d] = await call(L, R, "api/cand", {q: L.q, passage: Q.docs[d], sep: " "}, true); }
   catch (err) { Q.ans[d] = {error: err.message}; }
   update(L, R);
 }
@@ -906,7 +906,7 @@ function card(Q, d, s, g, twin, rank) {
   const c = Q.ans?.[d], reply = s !== 2 || !Q.ans || !(d in Q.ans) ? ""
     : !c ? `<p class="pending">Self-RAG is writing its answer from this passage…</p>` : c.error ? `<p class="pending">${esc(c.error)}</p>`
     : `<span class="then">then it writes:</span><div class="txt">${chips(c)}</div>${scoreLine(c)}`;
-  const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc(title)} ${esc(text)}`
+  const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc(title)}${Q.sep ?? " "}${esc(text)}`
     + `${!Q.live && text.length >= 400 ? "…" : ""}&lt;/paragraph&gt;</code>`
     + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span>${reply}</div>`;
   const val = s === 0 ? bm?.toFixed(1) : s === 1 ? ce.toFixed(2) : prel?.toFixed(3);
@@ -1081,7 +1081,7 @@ function show(name, id) {
   else if (mode === "gen") { showGen(GEN.find(E => E.id === id) || GEN[0]); playGen(); }
   else if (mode === "exp") { showExp(EXP.find(p => p.question.pair === id)); expAll(); playExp(); }
   else {
-    const S = D.sets[ds], Q = {...S.q[id], docs: S.docs, twins: S.twins, first: S.first}, x = delta(Q);
+    const S = D.sets[ds], Q = {...S.q[id], docs: S.docs, twins: S.twins, first: S.first, sep: S.sep}, x = delta(Q);
     render(Q);
     nav(`query ${esc(id)} · ${golds(Q.g.length)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder${REPLAY}`, true);
     replay();

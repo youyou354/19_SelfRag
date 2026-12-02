@@ -54,7 +54,7 @@ def popqa(rows):
         out[q] = {"t": r["q"], "n": [ndcg(o, r["labels"]) for o in orders], "r": [[ids[i] for i in o] for o in orders],
                   "s": {ids[i]: [i + 1, None, r["ce"][i], r["isrel"][i], None] for i in n},
                   "g": [[ids[i], 1, [p[i] for p in pos]] for i in sorted(n, key=lambda i: min(p[i] for p in pos)) if r["labels"][i]]}
-    return {"label": "PopQA", "first": ["Contriever", "the paper's retriever"], "q": out, "docs": docs, "twins": {}}
+    return {"label": "PopQA", "first": ["Contriever", "the paper's retriever"], "sep": "\n", "q": out, "docs": docs, "twins": {}}
 
 
 def main(args):

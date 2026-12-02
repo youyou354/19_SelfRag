@@ -33,7 +33,7 @@ def main():
             continue
         sr = sr or SelfRAG(backend("selfrag7b"))
         r["ce"] = [round(x, 3) for x in ce.predict([[r["q"], t + " " + s] for t, s in r["passages"]], show_progress_bar=False).tolist()]
-        r["isrel"] = [round(sr.relevance(r["q"], p), 4) for p in r["passages"]]
+        r["isrel"] = [round(sr.relevance(r["q"], p, sep="\n"), 4) for p in r["passages"]]  # the paper's passage format
         out[r["id"]] = r
         save(out, PATH)
         print(f"{k + 1}/{N} {r['id']} {time.time() - start:.0f} s", flush=True)

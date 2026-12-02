@@ -320,9 +320,10 @@ class SelfRAG:
         self.seen[prompt] = rel / (rel + irr)
         return self.seen[prompt]
 
-    def relevance(self, q, passage):
-        """The reranker's IsREL, on the document as the evaluation reads it (testbed.doc_texts): title, a space, the text."""
-        prompt = self.head(q) + f"[Retrieval]<paragraph>{passage[0]} {passage[1]}</paragraph>"
+    def relevance(self, q, passage, sep=" "):
+        """The reranker's IsREL. sep=" ": the document as the testbed evaluation reads it (testbed.doc_texts), title, a
+        space, the text. sep="\\n": the paper's own passages, with the title on its own line."""
+        prompt = self.head(q) + f"[Retrieval]<paragraph>{passage[0]}{sep}{passage[1]}</paragraph>"
         return self.seen[prompt] if prompt in self.seen else self.isrel(prompt, self.lm.next_probs(prompt))
 
     def off(self, inst, max_new=100):
@@ -331,9 +332,9 @@ class SelfRAG:
         ids, probs, stopped = self.lm.generate([self.head(inst) + "[No Retrieval]"], 1, max_new, lambda t, p: t == self.RET)[0]
         return self.critique(ids, probs) | {"more": stopped}
 
-    def continuations(self, context, passages, batch=3, max_new=100, long=False):
+    def continuations(self, context, passages, batch=3, max_new=100, long=False, sep="\n"):
         """One continuation per passage; in a long answer each stops where the model asks for passages again."""
-        res = self.lm.generate([context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in passages],
+        res = self.lm.generate([context + f"[Retrieval]<paragraph>{t}{sep}{x}</paragraph>" for t, x in passages],
                                batch, max_new, self.wants_retrieval if long else None)
         return [self.critique(g, probs) | {"more": stopped} for g, probs, stopped in res]
 

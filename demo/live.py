@@ -123,11 +123,12 @@ def main(args):
     written = {}
 
     @timed
-    def cand(q, passage):
-        """Self-RAG's answer from one passage, kept: Answer and a document opened in Rank can ask for the same one."""
-        key = (q, *passage)
+    def cand(q, passage, sep="\n"):
+        """Self-RAG's answer from one passage, kept. sep joins title and text: the paper's line break for Answer, the
+        ranking's space for a document opened in Rank, so its answer continues the prompt Rank scored."""
+        key = (q, sep, *passage)
         if key not in written:
-            written[key] = sr.continuations(sr.head(q), [passage], 1, MAX_NEW)[0]
+            written[key] = sr.continuations(sr.head(q), [passage], 1, MAX_NEW, sep=sep)[0]
         return written[key]
 
     @timed
