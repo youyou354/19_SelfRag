@@ -2,7 +2,7 @@
 
 Pair 19: Dominika Chojnacka, Youssef El Otmani. Method: Self-RAG 7B (`selfrag/selfrag_llama2_7b`, 4-bit, no training) reranks the BM25 top 20 by its relevance token, P([Relevant]) after reading each document as a retrieved passage. We also reproduce the paper's PopQA and ASQA results. [arXiv](https://arxiv.org/abs/2310.11511) · [code](https://github.com/AkariAsai/self-rag)
 
-How to run, from the testbed root on a CUDA GPU (Windows: `set PYTHONUTF8=1`), in 8 lines. `run_all.ps1` runs all of it unattended and continues after a stop:
+How to run, from the testbed root on a CUDA GPU with PyTorch 2.11.0 for CUDA (Windows: `set PYTHONUTF8=1`), in 8 lines. `run_all.ps1` runs all of it unattended and continues after a stop:
 
 ```
 pip install -r requirements.txt -r pairs/19-self-rag/requirements.txt
@@ -15,7 +15,7 @@ python pairs/19-self-rag/ci.py
 python pairs/19-self-rag/demo/live.py
 ```
 
-`method.py` caches every Self-RAG score in `cache/`, so with the cache it reruns on a CPU in seconds, with the same numbers. `N=300` before a notebook runs only the first 300 questions. `asqa_citations.ipynb` needs a 16 GB GPU (Colab T4). The demo runs on a laptop CPU: `pip install -r requirements.txt -r pairs/19-self-rag/demo/requirements-cpu.txt`.
+`method.py` caches every Self-RAG score in `cache/`, so with the cache it reruns on a CPU in seconds, with the same numbers. `N=300` before a notebook runs only the first 300 questions. `asqa_citations.ipynb` runs its 11B model in two halves to fit a 6 GB GPU. The demo runs on a laptop CPU: `pip install -r requirements.txt -r pairs/19-self-rag/demo/requirements-cpu.txt`.
 
 ## Results
 
@@ -39,7 +39,7 @@ A tie on SciFact, a significant loss on NFCorpus, where IsREL is no better than 
 | ASQA citation precision | 66.9 | 68.2 | [63.3, 73.2] | same |
 | ASQA citation recall | 67.8 | 67.5 | [62.5, 72.4] | same |
 
-Retrieval adds 23.9 points on PopQA (p < 10⁻²³). Choosing among the 5 passages with the critique score adds 2.7 points over always using the first one (CI [0.2, 5.3], p = 0.04). Adaptive retrieval (δ = 0.2) retrieves for 90% of the questions and scores 52.9.
+Retrieval adds 23.9 points on PopQA (p < 10⁻²³). Choosing among the 5 passages with the critique score adds 2.7 points over always using the first one (CI [0.2, 5.3], p = 0.04). Over the three paired tests of `ci.py`, a Bonferroni threshold is p < 0.017, so this gain is suggestive only. Adaptive retrieval (δ = 0.2) retrieves for 90% of the questions and scores 52.9.
 
 ## How Self-RAG answers
 
@@ -74,8 +74,8 @@ For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as 
 
 ## What we did not do
 
-- **Top 20, not top 100.** At about 2 s per pair, the top 100 of both datasets would take about 35 h on our GPU. The cross-encoder moves by at most 0.006 nDCG@10 between its top 20 and its top 100.
-- **ArguAna**, listed for Track A on the grading sheet but not in the paper's entry: about 16 h at top 20.
+- **Top 20, not top 100**, as in our reading plan. At about 2 s per pair, the top 100 of both datasets would take about 35 h on our GPU. The cross-encoder moves by at most 0.006 nDCG@10 between its top 20 and its top 100.
+- **ArguAna**, listed for Track A on the grading sheet but not in the paper's entry or our reading plan: about 16 h at top 20.
 - **Subsets**: PopQA 514 of 1,399 questions (random, seed 42), ASQA the first 300 of 948, both for GPU time. MAUVE (95.4 against the paper's 74.3) is unstable on 300 answers and not compared.
 - **4-bit weights and Hugging Face `generate`** instead of the paper's 16-bit vLLM. Greedy decoding as in the paper.
 - **Self-RAG 13B, ChatGPT, Llama2-FT**: not run (10 GB GPU, an API key, weights not released).
