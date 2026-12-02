@@ -23,7 +23,7 @@ def diff(label, a, b, f=".3f"):
 
 
 def load(name):
-    path = HERE / name
+    path = HERE / "outputs" / name
     return [json.loads(line) for line in open(path, encoding="utf-8")] if path.exists() else []
 
 
@@ -58,7 +58,7 @@ if n:
         show(k, x, ".1f")
     diff("on - off", em["on"], em["off"], ".1f")
 
-cit = HERE / "asqa_citations.json"
+cit = HERE / "outputs" / "asqa_citations.json"
 if cit.exists():
     c = json.loads(cit.read_text())
     if "rec" in c:

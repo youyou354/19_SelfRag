@@ -1,7 +1,9 @@
 """Data of the live demo: BM25, the spring cross-encoder (ce) and Self-RAG side by side on every test query.
 Writes demo_data.js; demo.html then opens offline in any browser. From the testbed root, after method.py:
-python pairs/19-self-rag/demo.py [--top-k 20] [--pins scifact:QID nfcorpus:QID ...]   (hero, failure, backups)"""
-import argparse, json, math
+python pairs/19-self-rag/demo/demo.py [--top-k 20] [--pins scifact:QID nfcorpus:QID ...]   (hero, failure, backups)"""
+import argparse, json, math, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).absolute().parents[1]))
 from method import HERE, DATASETS, VARIANTS, systems, ranking, testbed
 
 TOP, SNIPPET = 10, 400
@@ -40,8 +42,8 @@ def main(args):
             print(f"  {d:+.2f}  {name}:{q}  {sets[name]['q'][q]['t']}")
     pins = [p.split(":", 1) for p in args.pins] or [deltas[-1][1:], deltas[0][1:]]
     data = {"top_k": args.top_k, "variant": args.variant, "pins": pins, "sets": sets}
-    (HERE / "demo_data.js").write_text("const DATA = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
-    print("open", HERE / "demo.html")
+    (Path(__file__).parent / "demo_data.js").write_text("const DATA = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
+    print("open", Path(__file__).absolute().parent / "demo.html")
 
 
 if __name__ == "__main__":

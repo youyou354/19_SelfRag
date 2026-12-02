@@ -3,15 +3,17 @@ ASQA, SciFact and NFCorpus: Llama2 7B and ChatGPT without and with the 5 passage
 prompts), and Self-RAG 7B and 13B, whose reflection tokens are kept with their probabilities. The experiment asks
 Self-RAG 7B the same thing as a question and as a statement. demo.html shows both, and live.py reuses the
 Self-RAG steps for live questions. From the testbed root:
-python pairs/19-self-rag/examples.py --models llama2 selfrag7b    (GPU, or a CPU through llama.cpp: much slower)
-python pairs/19-self-rag/examples.py --models selfrag13b          (GPU with 10 GB or more, e.g. a Colab T4)
-python pairs/19-self-rag/examples.py --models chatgpt             (no GPU: pip install openai, set OPENAI_API_KEY)
+python pairs/19-self-rag/demo/examples.py --models selfrag7b llama2   (GPU, or a CPU through llama.cpp: about 3 h)
+python pairs/19-self-rag/demo/examples.py --models selfrag13b         (GPU with 10 GB or more, e.g. a Colab T4)
+python pairs/19-self-rag/demo/examples.py --models chatgpt            (no GPU: pip install openai, set OPENAI_API_KEY)
 Each model has its cache in cache/examples/: the parts can run on different machines, a rerun continues, and every run
 rebuilds examples_data.js from all the caches."""
-import argparse, gc, json, math, os, random, re, string, tarfile, urllib.request
+import argparse, gc, json, math, os, random, re, string, sys, tarfile, urllib.request
+from pathlib import Path
 import numpy as np
 import torch
 from transformers import StoppingCriteria, StoppingCriteriaList
+sys.path.insert(0, str(Path(__file__).absolute().parents[1]))
 from method import HERE, save, ranking, testbed, load_model
 
 GGUF = {"selfrag7b": ("QuantFactory/selfrag_llama2_7b-GGUF", "selfrag_llama2_7b.Q4_K_M.gguf"),
@@ -19,7 +21,7 @@ GGUF = {"selfrag7b": ("QuantFactory/selfrag_llama2_7b-GGUF", "selfrag_llama2_7b.
 LOCAL = {"llama2": "NousResearch/Llama-2-7b-hf", "selfrag7b": "selfrag/selfrag_llama2_7b", "selfrag13b": "selfrag/selfrag_llama2_13b"}
 POOL = {"popqa": 12, "asqa": 6, "scifact": 12}
 K, THRESHOLD, WORDS, SEGMENTS = 5, 0.2, 150, 3
-DIR = HERE / "cache" / "examples"
+DIR, DEMO = HERE / "cache" / "examples", Path(__file__).absolute().parent
 INST = {"asqa": "Answer the following question. The question may be ambiguous and have multiple correct answers, and in "
                 "that case, you have to provide a long-form answer including all correct answers.",
         "scifact": "Is the following statement correct or not? Say true if it's correct; otherwise say false."}
@@ -379,7 +381,7 @@ def write(items):
     caches = {k: json.load(open(DIR / f"{k}.json")) for k in RUN if (DIR / f"{k}.json").exists()}
     rows = [it | {"out": {k: c[it["id"]] for k, c in caches.items() if it["id"] in c}} for it in items]
     data = {"models": {k: c["_name"] for k, c in caches.items()}, "items": rows}
-    (HERE / "examples_data.js").write_text("const EXAMPLES = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
+    (DEMO / "examples_data.js").write_text("const EXAMPLES = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
 
 
 def main(args):
@@ -405,7 +407,7 @@ def main(args):
         gc.collect()
         torch.cuda.empty_cache()
     write(items)
-    print("open", HERE / "demo.html", "(Generation and Experiment tabs)")
+    print("open", DEMO / "demo.html", "(Generation and Experiment tabs)")
 
 
 if __name__ == "__main__":

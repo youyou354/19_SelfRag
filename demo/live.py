@@ -1,4 +1,4 @@
-"""The demo, from the testbed root: python pairs/19-self-rag/live.py   (opens http://localhost:8000)
+"""The demo, from the testbed root: python pairs/19-self-rag/demo/live.py   (opens http://localhost:8000)
 Ask any question: BM25 (or a Wikipedia search) finds 5 passages, the spring cross-encoder scores them, and Self-RAG 7B
 answers step by step. Or rank: the BM25 top 20 (10 on a CPU) reordered by ce and by Self-RAG's [Relevant], side by side. On a CUDA GPU it uses the 4-bit model on 5 passages; on a CPU, llama.cpp and a 4-bit GGUF copy
 (4 GB, downloaded once; pip install llama-cpp-python==0.3.2 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu)
@@ -7,13 +7,15 @@ OPENAI_API_KEY is set and openai is installed. The question box completes what y
 type is sent to Google, as in a browser's address bar), or offline from the corpus queries and titles (--no-google, or no
 internet). The precomputed tabs work without the server: open demo.html."""
 import argparse, collections, importlib.util, json, os, re, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
+from pathlib import Path
 
 if os.name == "nt" and not sys.flags.utf8_mode:  # the testbed reads its files in the system encoding
     sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.argv]))
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 import numpy as np
+sys.path.insert(0, str(Path(__file__).absolute().parents[1]))
 from method import HERE, DATASETS, load_model, testbed
-from examples import CPU, GPU, K, LOCAL, SelfRAG, answer, ask_chatgpt, base_prompt, baselines
+from examples import CPU, DEMO, GPU, K, LOCAL, SelfRAG, answer, ask_chatgpt, base_prompt, baselines
 
 WORDS, MAX_NEW = 80, 60
 
@@ -155,7 +157,7 @@ def main(args):
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
-            super().__init__(*a, directory=str(HERE), **kw)
+            super().__init__(*a, directory=str(DEMO), **kw)
 
         def log_message(self, *a):
             pass
