@@ -71,10 +71,10 @@ $hasTorch = $LASTEXITCODE -eq 0
 & $py -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" 2>$null
 if ($LASTEXITCODE -ne 0 -and -not ($UseActivePython -and $hasTorch)) {
     $cuda = [version][regex]::Match($smi, "CUDA Version: (\d+\.\d+)").Groups[1].Value
-    $wheel = if ($cuda -ge [version]"12.8") { "cu128" } else { "cu124" }
-    Log "installing PyTorch $wheel (about 2.5 GB, a few silent minutes)"
+    $wheel = if ($cuda -ge [version]"12.8") { "cu128" } else { "cu126" }
+    Log "installing PyTorch 2.11.0 $wheel (about 2.5 GB, a few silent minutes)"
     & $py -m pip uninstall -y -q torch 2>$null
-    & $py -m pip install -q torch --index-url "https://download.pytorch.org/whl/$wheel"
+    & $py -m pip install -q torch==2.11.0 --index-url "https://download.pytorch.org/whl/$wheel"
 }
 Log "installing packages (a few silent minutes)"
 & $py -m pip install -q -r requirements.txt -r "$pair\requirements.txt"
