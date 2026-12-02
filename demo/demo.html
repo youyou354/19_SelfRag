@@ -70,6 +70,7 @@ h2{display:flex;justify-content:space-between;align-items:flex-end;margin:0 0 8p
 h2 .n{text-align:right}
 h2 .n b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
 h2 small{font-size:11px;font-weight:400;color:var(--faint)}
+h2 .what{display:block;margin-top:2px}
 #col2 h2 .n b{color:var(--accent)}
 ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 .doc{position:relative;counter-increment:r;margin-bottom:2px;padding:7px 10px 7px 32px;background:var(--bg);border-radius:8px;cursor:pointer}
@@ -593,23 +594,23 @@ async function rank(q, corpus) {
   if (run !== liveRun) return;
   if (!r.ids.length) return say("Nothing found: try other words.");
   const ids = r.ids, s = Object.fromEntries(ids.map((d, i) => [d, [i + 1, r.bm25[i], r.ce[i]]]));
-  const Q = {t: q, n: null, g: [], s, docs: r.docs, r: [ids.slice(0, 10), [...ids].sort((a, b) => s[b][2] - s[a][2]).slice(0, 10), ""]};
+  const Q = {t: q, n: null, g: [], s, docs: r.docs, r: [ids.slice(0, 10), [...ids].sort((a, b) => s[b][2] - s[a][2]).slice(0, 10), []]};
   render(Q);
   replay([1]);
   nav(`Your query · ${corpus === "wikipedia" ? "Wikipedia" : "BM25"} top ${ids.length} · no labels`, false);
   const stepN = status.device.startsWith("CPU") ? 1 : 4;
   for (let i = 0; i < ids.length; i += stepN) {
-    Q.r[2] = `<div class="bar"><i style="width:${100 * i / ids.length}%"></i></div>${i + 1} / ${ids.length}`;
-    $("col2").innerHTML = column(Q, 2);
+    Q.p = `<div class="bar"><i style="width:${100 * i / ids.length}%"></i></div>reading ${i + 1} of ${ids.length}`;
+    flip($("col2"), column(Q, 2));
     say(`Self-RAG is reading document ${i + 1} of ${ids.length}…`);
     const out = await post("api/isrel", {q, passages: ids.slice(i, i + stepN).map(d => r.docs[d])});
     if (run !== liveRun) return;
     out.scores.forEach((p, j) => s[ids[i + j]][3] = p);
+    Q.r[2] = ids.filter(d => s[d][3] != null).sort((a, b) => s[b][3] - s[a][3]).slice(0, 10);
   }
-  Q.r[2] = [...ids].sort((a, b) => s[b][3] - s[a][3]).slice(0, 10);
-  $("col2").innerHTML = column(Q, 2);
+  Q.p = null;
+  flip($("col2"), column(Q, 2));
   nav(`Your query · ${corpus === "wikipedia" ? "Wikipedia" : "BM25"} top ${ids.length} · no labels${REPLAY}`, false);
-  replay([2]);
   say(`Done in ${secs((performance.now() - t0) / 1000)}.`);
 }
 
@@ -718,10 +719,22 @@ function card(Q, d, s, g) {
     + `<div class="more"><p>${esc(text)}</p><small>${meta}</small>${why}</div></li>`;
 }
 
+const WHAT = ["word overlap", "MiniLM trained on MS MARCO", "P([Relevant]) after reading"];
+
 function column(Q, s) {
-  const grade = Object.fromEntries(Q.g.map(g => [g[0], g[1]])), docs = Q.r[s];
-  return `<h2><span>${TITLES[s]}</span>${Q.n ? `<span class="n"><b>${Q.n[s].toFixed(2)}</b><small>nDCG@10</small></span>` : ""}</h2>`
-    + (Array.isArray(docs) ? `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d])).join("")}</ol>` : `<div class="wait">${docs}</div>`);
+  const grade = Object.fromEntries(Q.g.map(g => [g[0], g[1]])), docs = Q.r[s], wiki = !s && Q.s[docs[0]]?.[1] == null;
+  return `<h2><span>${wiki ? "Wikipedia" : TITLES[s]}<small class="what">${wiki ? "its search order" : WHAT[s]}</small></span>`
+    + `${Q.n ? `<span class="n"><b>${Q.n[s].toFixed(2)}</b><small>nDCG@10</small></span>` : ""}</h2>`
+    + (s === 2 && Q.p ? `<div class="wait">${Q.p}</div>` : "") + `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d])).join("")}</ol>`;
+}
+
+function flip(el, html) {
+  const top = d => d.getBoundingClientRect().top, was = new Map([...el.querySelectorAll(".doc")].map(d => [d.dataset.d, top(d)]));
+  el.innerHTML = html;
+  if (calm.matches) return;
+  el.querySelectorAll(".doc").forEach(d => d.animate(was.has(d.dataset.d)
+    ? [{transform: `translateY(${was.get(d.dataset.d) - top(d)}px)`}, {transform: "none"}]
+    : [{opacity: 0, transform: "translateX(-12px)"}, {opacity: 1, transform: "none"}], {duration: 500, easing: "cubic-bezier(.3,.6,.2,1)"}));
 }
 
 function relevant(Q, all) {
