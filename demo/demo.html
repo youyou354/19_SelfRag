@@ -78,6 +78,7 @@ h2 .n{text-align:right}
 h2 .n b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
 h2 small{font-size:11px;font-weight:400;color:var(--faint)}
 h2 .what{display:block;margin-top:2px}
+h2 .gold{display:block;white-space:nowrap}
 #col2 h2 .n b{color:var(--accent)}
 ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 .doc{position:relative;counter-increment:r;margin-bottom:2px;padding:7px 10px 7px 32px;background:var(--bg);border-radius:8px;cursor:pointer}
@@ -86,6 +87,9 @@ ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 .doc.g1,.doc.g2{background:var(--rel-soft);box-shadow:inset 3px 0 var(--rel)}
 .doc.g2{box-shadow:inset 6px 0 var(--rel)}
 .doc.g1::before,.doc.g2::before{color:var(--rel);font-weight:700}
+.doc[data-rank]::before{content:attr(data-rank)}
+ol.far{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.farmore{margin:4px 0 0 32px;font-size:12px;color:var(--faint)}
 .doc>b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;font-weight:500}
 .doc.open>b{display:block}
 .twin{display:block;margin-top:2px;font-size:11.5px;color:var(--faint)}
@@ -228,6 +232,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>Self-RAG</dt><dd>Our method: Self-RAG 7B reads each document as a retrieved passage. We rank by P([Relevant]). No generation, no training.</dd>
       <dt>Green</dt><dd>Labelled relevant (thicker: highly relevant). PopQA: the passage holds a gold answer.</dd>
       <dt>nDCG@10</dt><dd>1: the relevant documents fill the top. 0: none in the top 10.</dd>
+      <dt>Gold</dt><dd>The query's relevant documents in the labels. Under each score: how many of them the system puts in its top 10. A live query has none.</dd>
       <dt>Click</dt><dd>A document's text, its scores, and what Self-RAG read. In a live ranking, Self-RAG then answers from that document: IsREL, IsSUP and IsUSE.</dd>
       <dt>Docs</dt><dd>Live: how many BM25 documents to rank, beside the corpus. Self-RAG reads about one every 7 s on a laptop CPU.</dd>
       <dt>← →</dt><dd>Previous, next query: from Self-RAG's biggest gain over the cross-encoder to its biggest loss.</dd>
@@ -785,7 +790,7 @@ function drawRank(L, first) {
       + `<small class="what">${!s && wiki ? "its search order" : WHAT[s]}</small></span></h2><div class="wait">${s < 2 ? "searching…" : "waits for the candidates"}</div></section>`).join("");
     return;
   }
-  nav(`Your query · ${wiki ? "Wikipedia" : "BM25"} top ${R.n} · no labels${R.done ? REPLAY : ""}`, false);
+  nav(`Your query · ${wiki ? "Wikipedia" : "BM25"} top ${R.n} · no gold labels${R.done ? REPLAY : ""}`, false);
   R.Q.p = R.done ? null : `<div class="bar"><i style="width:${100 * R.read / R.n}%"></i></div>reading ${R.read + 1} of ${R.n}`;
   if (first) render(R.Q), replay(R.read ? [1, 2] : [1]);
   else flip($("col2"), column(R.Q, 2)), mark();
@@ -872,7 +877,7 @@ function summary() {
     + `<span class="up">${count("up")} better</span> · ${count("zero")} tied · <span class="down">${count("down")} worse</span> than the cross-encoder`;
 }
 
-function card(Q, d, s, g, twin) {
+function card(Q, d, s, g, twin, rank) {
   const [title, text] = Q.docs[d], [bmRank, bm, ce, prel, sup] = Q.s[d];
   const first = bm == null ? Q.first?.[0] ?? "Wikipedia" : "BM25";
   const meta = s === 0 ? (bm == null ? `${first} #${bmRank}` : `BM25 score ${bm.toFixed(1)}`) : `${first} #${bmRank} · `
@@ -884,21 +889,31 @@ function card(Q, d, s, g, twin) {
     + `${!Q.live && text.length >= 400 ? "…" : ""}&lt;/paragraph&gt;</code>`
     + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span>${reply}</div>`;
   const val = s === 0 ? bm?.toFixed(1) : s === 1 ? ce.toFixed(2) : prel?.toFixed(3);
-  return `<li class="doc${g ? " g" + g : ""}" data-d="${esc(d)}"><span class="val">${val ?? ""}</span><b>${esc(title || "(untitled)")}</b>`
+  return `<li class="doc${g ? " g" + g : ""}"${rank ? ` data-rank="${rank}"` : ""} data-d="${esc(d)}"><span class="val">${val ?? ""}</span><b>${esc(title || "(untitled)")}</b>`
     + (twin ? `<small class="twin">copy of ${esc(twin)}: NFCorpus stores it twice</small>` : "")
     + `<div class="more">${s === 2 ? "" : `<p>${esc(text)}</p>`}<small>${meta}</small>${why}</div></li>`;
 }
 
 const WHAT = ["word overlap", "MiniLM trained on MS MARCO", "P([Relevant]) after reading"];
+const golds = n => `${n} gold document${n === 1 ? "" : "s"}`;
+const goldIn = (Q, s) => `${Q.g.filter(g => g[2]?.[s] != null && g[2][s] <= 10).length} of ${Q.g.length} gold in top 10`;
 
 function column(Q, s) {
   const grade = Object.fromEntries(Q.g.map(g => [g[0], g[1]])), docs = Q.r[s], wiki = !s && Q.s[docs[0]]?.[1] == null;
   const twin = d => Q.twins?.[d] && docs.indexOf(Q.twins[d]) > -1 && docs.indexOf(Q.twins[d]) < docs.indexOf(d) ? Q.twins[d] : null;
   return `<h2><span>${wiki ? Q.first?.[0] ?? "Wikipedia" : TITLES[s]}<small class="what">${wiki ? Q.first?.[1] ?? "its search order" : WHAT[s]}</small></span>`
-    + `${Q.n ? `<span class="n"><b>${Q.n[s].toFixed(2)}</b><small>nDCG@10</small></span>` : ""}</h2>`
-    + (s === 2 && Q.p ? `<div class="wait">${Q.p}</div>` : "") + `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d], twin(d))).join("")}</ol>`;
+    + `${Q.n ? `<span class="n"><b>${Q.n[s].toFixed(2)}</b><small>nDCG@10</small><small class="gold">${goldIn(Q, s)}</small></span>` : ""}</h2>`
+    + (s === 2 && Q.p ? `<div class="wait">${Q.p}</div>` : "") + `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d], twin(d))).join("")}</ol>` + outside(Q, s);
 }
 
+function outside(Q, s) {
+  const out = Q.g.filter(g => g[2]?.[s] > 10).sort((a, b) => a[2][s] - b[2][s]);
+  if (!out.length) return "";
+  const row = ([d, g, r]) => Q.s[d] ? card(Q, d, s, g, null, r[s])
+    : `<li class="doc g${g}" data-rank="${r[s]}" data-d="${esc(d)}"><b>${esc(Q.docs[d]?.[0] || d)}</b></li>`;
+  return `<ol class="docs far">${out.slice(0, 3).map(row).join("")}</ol>`
+    + (out.length > 3 ? `<p class="farmore">+ ${out.length - 3} more relevant further down</p>` : "");
+}
 
 function flip(el, html) {
   const top = d => d.getBoundingClientRect().top, was = new Map([...el.querySelectorAll(".doc")].map(d => [d.dataset.d, top(d)]));
@@ -943,6 +958,8 @@ function replay(cols = [1, 2]) {
       el.animate([{transform: `translateY(${(y0 ?? below(el.dataset.d)) - y(el, ol)}px)`, opacity: y0 == null ? 0 : 1}, {transform: "none", opacity: 1}],
         {duration: 1000, delay: 450 + 25 * i, easing: "cubic-bezier(.3,.6,.2,1)", fill: "backwards"});
     });
+    $("col" + s).querySelectorAll(".far, .farmore").forEach(el => el.animate([{opacity: 0}, {opacity: 1}],
+      {duration: 400, delay: 1450, easing: "ease-out", fill: "backwards"}));
     const b = $("col" + s).querySelector("h2 .n b");
     if (!b || isNaN(n0)) return;
     const n1 = +(b.dataset.v ??= b.textContent), t0 = performance.now() + 450;
@@ -1045,7 +1062,7 @@ function show(name, id) {
   else {
     const S = D.sets[ds], Q = {...S.q[id], docs: S.docs, twins: S.twins, first: S.first}, x = delta(Q);
     render(Q);
-    nav(`query ${esc(id)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder${REPLAY}`, true);
+    nav(`query ${esc(id)} · ${golds(Q.g.length)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder${REPLAY}`, true);
     replay();
   }
   explain(name, id);
