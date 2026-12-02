@@ -80,7 +80,9 @@ def main(args):
     for name in DATASETS:
         corpus, queries, _ = testbed.load(name)
         texts += list(queries.values()) + [c["title"] for c in corpus.values()]
+        first = {}
         index[name] = {"ids": list(corpus), "docs": [[c["title"], " ".join(c["text"].split()[:WORDS])] for c in corpus.values()],
+                       "copy": np.array([first.setdefault((c["title"], c["text"]), i) != i for i, c in enumerate(corpus.values())]),
                        "bm25": BM25Okapi([preprocess(t) for t in testbed.doc_texts(corpus)], k1=1.2, b=0.75)}
     ce = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device=testbed.device())
     gpu = torch.cuda.is_available()
@@ -99,13 +101,18 @@ def main(args):
             return f(**kw) | {"time": time.time() - t}
         return run
 
+    def bm25(q, corpus, n):
+        """The BM25 top n, without the second copy of an abstract NFCorpus stores under two ids."""
+        s = index[corpus]["bm25"].get_scores(preprocess(q))
+        top = np.argsort(-s, kind="stable")
+        return top[~index[corpus]["copy"][top]][:n], s
+
     @timed
     def ask(q, corpus):
         if corpus == "wikipedia":
             passages = wikipedia(q)[:k]
         else:
-            s = index[corpus]["bm25"].get_scores(preprocess(q))
-            passages = [index[corpus]["docs"][j] for j in np.argsort(-s, kind="stable")[:k]]
+            passages = [index[corpus]["docs"][j] for j in bm25(q, corpus, k)[0]]
         ce_scores = ce.predict([[q, t + " " + x] for t, x in passages], show_progress_bar=False).tolist() if passages else []
         return {"passages": passages, "ce": ce_scores, "first": sr.first(q)}
 
@@ -132,8 +139,7 @@ def main(args):
             docs = {t: [t, x] for t, x in wikipedia(q, depth)}
             ids, bm = list(docs), [None] * len(docs)
         else:
-            s = index[corpus]["bm25"].get_scores(preprocess(q))
-            top = np.argsort(-s, kind="stable")[:depth]
+            top, s = bm25(q, corpus, depth)
             ids, bm = [index[corpus]["ids"][j] for j in top], s[top].tolist()
             docs = {index[corpus]["ids"][j]: index[corpus]["docs"][j] for j in top}
         c = ce.predict([[q, docs[d][0] + " " + docs[d][1]] for d in ids], show_progress_bar=False).tolist() if ids else []

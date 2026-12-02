@@ -16,7 +16,7 @@ nDCG@10: BM25 0.63, **cross-encoder 1.00**, Self-RAG 0.00. Claim 3 loses as much
 
 ## Wildcard
 
-The room proposes a query. If it is a test query, `/` finds it and the labels show who wins. Otherwise we type it in the live box, pick NFCorpus, SciFact or Wikipedia, and press **Rank**: BM25 and the cross-encoder at once, then Self-RAG reads the ten documents in about two minutes. No labels exist for a new query, so the room judges. **Answer** instead shows Self-RAG's decision to retrieve, one answer per passage and its critique, in about a minute.
+The room proposes a query. If it is a test query, `/` finds it and the labels show who wins. Otherwise we type it in the live box, pick NFCorpus, SciFact or Wikipedia, and press **Rank**: BM25 and the cross-encoder at once, then Self-RAG reads the ten documents in about two minutes. No labels exist for a new query, so the room judges. **Answer** instead shows Self-RAG's decision to retrieve, one answer per passage and its critique, in about a minute. NFCorpus stores 40 abstracts twice under two ids: the live search keeps one, and the precomputed rankings label the second copy.
 
 Backups: NFCorpus PLAIN-2470 *Is Milk Good for Our Bones?* (Self-RAG 0.70 against 0.58, BM25 0.38, the wildcard of the recording), PLAIN-2830 *Neurobiology of Artificial Sweeteners* (0.64 against 0.25), PLAIN-2081 *shelf life* (0.39 against 1.00: a two-word query, and IsREL prefers an abstract on organic fruit quality).
 

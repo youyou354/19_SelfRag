@@ -27,8 +27,10 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 #q{flex:1;min-width:0;padding:8px 0;font-size:16px;background:none;border:0;outline:0}
 #corpus{font-size:13px;color:var(--muted);background:none;border:0;outline:0;cursor:pointer;text-align-last:right}
 #corpus option{background:var(--panel);color:var(--ink)}
-#ask button{padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--accent)}
-#ask button.primary{background:var(--accent);color:var(--bg)}
+#ask button{position:relative;padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--accent);transition:color .3s}
+#ask button.on{color:var(--bg)}
+#modes{position:relative;display:flex;flex:none}
+#thumb{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--accent);transition:left .45s cubic-bezier(.3,.6,.2,1),width .45s cubic-bezier(.3,.6,.2,1)}
 #ask button:disabled{opacity:.4;cursor:default}
 .search{position:relative;max-width:780px}
 #sugg{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:20;list-style:none;margin:0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
@@ -82,6 +84,7 @@ ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
 .doc.g1::before,.doc.g2::before{color:var(--rel);font-weight:700}
 .doc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px;font-weight:500}
 .doc.open b{display:block}
+.twin{display:block;margin-top:2px;font-size:11.5px;color:var(--faint)}
 .more{display:none}
 .open>.more{display:block}
 .more p{margin:6px 0;font-size:13px;color:var(--muted)}
@@ -200,8 +203,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <form id="ask">
     <input id="q" placeholder="Ask anything" autocomplete="off">
     <select id="corpus" title="Where the passages come from"><option value="nfcorpus">NFCorpus</option><option value="scifact">SciFact</option><option value="wikipedia">Wikipedia</option></select>
-    <button value="answer" class="primary" title="Self-RAG writes an answer">Answer</button>
-    <button value="rank" title="BM25, the cross-encoder and Self-RAG rank the passages">Rank</button>
+    <span id="modes"><i id="thumb"></i><button value="answer" title="Self-RAG writes an answer">Answer</button><button value="rank" title="BM25, the cross-encoder and Self-RAG rank the passages">Rank</button></span>
   </form>
   <ol id="sugg" hidden></ol>
   </div>
@@ -597,7 +599,8 @@ async function rank(q, corpus) {
   $("pins").hidden = $("reld").hidden = true;
   nav("Your query", false);
   $("qtext").textContent = q;
-  $("cols").innerHTML = "";
+  $("cols").innerHTML = TITLES.map((t, s) => `<section id="col${s}"><h2><span>${!s && corpus === "wikipedia" ? "Wikipedia" : t}`
+    + `<small class="what">${!s && corpus === "wikipedia" ? "its search order" : WHAT[s]}</small></span></h2><div class="wait">${s < 2 ? "searching…" : "waits for the candidates"}</div></section>`).join("");
   history.replaceState(null, "", "#");
   say(corpus === "wikipedia" ? "Searching Wikipedia…" : "BM25 and the cross-encoder…");
   const r = await post("api/rank", {q, corpus});
@@ -719,7 +722,7 @@ function summary() {
     + `<span class="up">${count("up")} better</span> · ${count("zero")} tied · <span class="down">${count("down")} worse</span> than the cross-encoder`;
 }
 
-function card(Q, d, s, g) {
+function card(Q, d, s, g, twin) {
   const [title, text] = Q.docs[d], [bmRank, bm, ce, prel, sup] = Q.s[d];
   const meta = s === 0 ? (bm == null ? `Wikipedia #${bmRank}` : `BM25 score ${bm.toFixed(1)}`) : `${bm == null ? "Wikipedia" : "BM25"} #${bmRank} · `
     + (s === 1 ? `score ${ce.toFixed(2)}` : `P(Relevant) ${prel.toFixed(3)}` + (sup == null ? "" : ` · IsSUP ${sup.toFixed(2)}`));
@@ -727,6 +730,7 @@ function card(Q, d, s, g) {
     + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span></div>`;
   const val = s === 0 ? bm?.toFixed(1) : s === 1 ? ce.toFixed(2) : prel?.toFixed(3);
   return `<li class="doc${g ? " g" + g : ""}" data-d="${esc(d)}"><span class="val">${val ?? ""}</span><b>${esc(title || "(untitled)")}</b>`
+    + (twin ? `<small class="twin">copy of ${esc(twin)}: NFCorpus stores it twice</small>` : "")
     + `<div class="more"><p>${esc(text)}</p><small>${meta}</small>${why}</div></li>`;
 }
 
@@ -734,9 +738,10 @@ const WHAT = ["word overlap", "MiniLM trained on MS MARCO", "P([Relevant]) after
 
 function column(Q, s) {
   const grade = Object.fromEntries(Q.g.map(g => [g[0], g[1]])), docs = Q.r[s], wiki = !s && Q.s[docs[0]]?.[1] == null;
+  const twin = d => Q.twins?.[d] && docs.indexOf(Q.twins[d]) > -1 && docs.indexOf(Q.twins[d]) < docs.indexOf(d) ? Q.twins[d] : null;
   return `<h2><span>${wiki ? "Wikipedia" : TITLES[s]}<small class="what">${wiki ? "its search order" : WHAT[s]}</small></span>`
     + `${Q.n ? `<span class="n"><b>${Q.n[s].toFixed(2)}</b><small>nDCG@10</small></span>` : ""}</h2>`
-    + (s === 2 && Q.p ? `<div class="wait">${Q.p}</div>` : "") + `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d])).join("")}</ol>`;
+    + (s === 2 && Q.p ? `<div class="wait">${Q.p}</div>` : "") + `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d], twin(d))).join("")}</ol>`;
 }
 
 function flip(el, html) {
@@ -831,14 +836,39 @@ function play() {
   else if (!$("exp").hidden) playExp();
 }
 
+const VIEW = {rank: "rerank", gen: "gen", exp: "exp", empty: "empty"}, SIDE = {gen: 0, exp: 1, empty: 1, rank: 2};
+
+function pill(mode) {
+  const t = $("thumb"), b = $("modes").querySelector(`[value="${mode}"]`), first = !t.style.width;
+  $("modes").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  if (first) t.style.transition = "none";
+  t.style.left = b.offsetLeft + "px"; t.style.width = b.offsetWidth + "px";
+  if (first) t.offsetWidth, t.style.transition = "";
+}
+
+function slide(from, to, dir) {
+  const box = from.getBoundingClientRect(), ghost = from.cloneNode(true), ease = "cubic-bezier(.3,.6,.2,1)";
+  ghost.inert = true;
+  Object.assign(ghost.style, {position: "absolute", left: box.left + scrollX + "px", top: box.top + scrollY + "px", width: box.width + "px", margin: 0});
+  document.body.append(ghost);
+  requestAnimationFrame(() => {
+    const h0 = ghost.querySelector("h1"), h1 = to.querySelector("h1"), same = h1?.textContent && h0?.textContent === h1.textContent;
+    if (same) h0.style.visibility = "hidden";
+    ghost.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: `translateX(${-48 * dir}px)`}], {duration: 360, easing: ease}).onfinish = () => ghost.remove();
+    (same ? [...to.children].filter(c => c !== h1) : [to]).forEach(el =>
+      el.animate([{opacity: 0, transform: `translateX(${48 * dir}px)`}, {opacity: 1, transform: "none"}], {duration: 480, delay: 80, easing: ease, fill: "backwards"}));
+  });
+}
+
 function setMode(mode) {
+  const from = $(VIEW[shownMode]);
+  if (mode !== shownMode && !calm.matches && from && !from.hidden && VIEW[mode]) slide(from, $(VIEW[mode]), Math.sign(SIDE[mode] - SIDE[shownMode]) || 1);
   $("rerank").hidden = $("help-rank").hidden = mode !== "rank";
   $("gen").hidden = $("help-gen").hidden = mode !== "gen";
   $("exp").hidden = $("help-exp").hidden = mode !== "exp";
   $("empty").hidden = mode !== "empty";
   $("nav").hidden = mode === "none";
-  if (mode !== shownMode && !calm.matches)
-    $({rank: "rerank", gen: "gen", exp: "exp", empty: "empty"}[mode])?.animate([{opacity: 0, transform: "translateY(12px)"}, {opacity: 1, transform: "none"}], {duration: 320, easing: "ease-out"});
+  pill(mode === "rank" ? "rank" : "answer");
   shownMode = mode;
   return mode;
 }
@@ -856,7 +886,7 @@ function show(name, id) {
   else if (mode === "gen") { showGen(GEN.find(E => E.id === id) || GEN[0]); playGen(); }
   else if (mode === "exp") { showExp(EXP.find(p => p.question.pair === id)); expAll(); playExp(); }
   else {
-    const S = D.sets[ds], Q = {...S.q[id], docs: S.docs}, x = delta(Q);
+    const S = D.sets[ds], Q = {...S.q[id], docs: S.docs, twins: S.twins}, x = delta(Q);
     render(Q);
     nav(`query ${esc(id)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder${REPLAY}`, true);
     replay();
@@ -967,6 +997,7 @@ $("q").onkeydown = e => {
   if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); moveSugg(e.key === "ArrowDown" ? 1 : -1); }
   else if (open && e.key === "Tab" && !e.shiftKey) { e.preventDefault(); takeSugg(Math.max(hi, 0)); }
   else if (open && e.key === "Escape") { $("q").value = typed; closeSugg(); }
+  else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("ask").requestSubmit($("modes").querySelector(".on")); }
 };
 $("sugg").onmousedown = e => e.preventDefault();
 $("sugg").onclick = e => { const li = e.target.closest("li"); if (li) takeSugg(+li.dataset.i); };

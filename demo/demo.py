@@ -30,7 +30,11 @@ def dataset(name, args):
                   "s": {d: [pos[0][d], round(bm25[q][d], 1), round(ce[q][d], 2),
                             round(1 / (1 + math.exp(-isrel[d][0])), 3), round(isrel[d][1], 3)] for d in top},
                   "g": [[d, qrels[q][d], [p.get(d) for p in pos]] for d in rel]}
-    return {"label": LABELS[name], "q": out, "docs": docs}
+    same = {}
+    for d, c in corpus.items():
+        same.setdefault((c["title"], c["text"]), []).append(d)
+    twins = {d: next(e for e in ids if e != d) for ids in same.values() if len(ids) > 1 for d in ids if d in docs}
+    return {"label": LABELS[name], "q": out, "docs": docs, "twins": twins}
 
 
 def main(args):
