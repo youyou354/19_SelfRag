@@ -65,7 +65,7 @@ For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as 
 | `asqa.ipynb` | ASQA: retrieval off, and on with the paper's segment-level beam search and citations, scored with str-em, ROUGE-L and MAUVE |
 | `asqa_citations.ipynb` | ALCE's citation precision and recall, with its 11B NLI model in two halves to fit a small GPU |
 | `ci.py` | 95% bootstrap CIs and paired tests from `outputs/` |
-| `demo/` | `demo.html` (opens offline), `live.py` (the same page plus any question, on a CPU), `demo.py` and `examples.py` (its data), `fallback.mp4` (the 2-minute recording) |
+| `demo/` | `demo.html` (opens offline), `live.py` (the same page plus any question, on a CPU), `demo.py`, `examples.py` and `popqa_rank.py` (its data), `fallback.mp4` (the 2-minute recording) |
 | `demo.md` | The three demo queries, the Generation and Experiment examples, the recording |
 | `run_all.ps1`, `logs/` | Our unattended GPU run and its logs |
 

@@ -220,10 +220,10 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <div id="askstatus"></div>
   <div id="help" hidden>
     <dl id="help-rank">
-      <dt>BM25</dt><dd>Word matching, rare words weigh more. Its top candidates are all the rerankers see.</dd>
+      <dt>BM25</dt><dd>Word matching, rare words weigh more. Its top candidates are all the rerankers see. PopQA: the paper's Contriever top 10 instead.</dd>
       <dt>Cross-encoder</dt><dd>The spring baseline: MiniLM trained on MS MARCO, reads query and document together.</dd>
       <dt>Self-RAG</dt><dd>Our method: Self-RAG 7B reads each document as a retrieved passage. We rank by P([Relevant]). No generation, no training.</dd>
-      <dt>Green</dt><dd>Labelled relevant (thicker: highly relevant).</dd>
+      <dt>Green</dt><dd>Labelled relevant (thicker: highly relevant). PopQA: the passage holds a gold answer.</dd>
       <dt>nDCG@10</dt><dd>1: the relevant documents fill the top. 0: none in the top 10.</dd>
       <dt>Click</dt><dd>A document's text, its scores, and what Self-RAG read.</dd>
       <dt>← →</dt><dd>Previous, next query: from Self-RAG's biggest gain over the cross-encoder to its biggest loss.</dd>
@@ -307,7 +307,7 @@ const secs = t => t < 1 ? Math.round(t * 1000) + " ms" : t.toFixed(1) + " s";
 const byDelta = S => Object.keys(S.q).sort((a, b) => delta(S.q[b]) - delta(S.q[a]));
 let ds, cur, pinned = null, status = null, replayRun = 0, shownMode, shownQ;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const REPLAY = `<button id="replay" title="BM25's order, then each reranker's">↻ Replay</button>`;
+const REPLAY = `<button id="replay" title="The first column's order, then each reranker's">↻ Replay</button>`;
 
 const EXD = typeof EXAMPLES === "undefined" || Array.isArray(EXAMPLES) ? {models: {}, items: []} : EXAMPLES;
 const DSN = {popqa: "PopQA", asqa: "ASQA", scifact: "SciFact", nfcorpus: "NFCorpus"};
@@ -423,6 +423,9 @@ const REASONS = {
   nfcorpus: {
     "PLAIN-2830": "The highly relevant abstract is a brain imaging study of how sucrose and a sweetener reach the taste pathways. Self-RAG ranks it 1st (0.990 against 0.980). The cross-encoder ranks it 5th, behind abstracts on the side effects of aspartame.",
     "PLAIN-2081": "A two-word query. Self-RAG prefers abstracts on food quality (strawberries 0.89, lamb meat 0.80, spinach 0.78) to the one on the shelf life of cooking oils (0.73, 5th). The cross-encoder ranks that one 1st: “shelf-life” is in its title."},
+  popqa: {
+    "5353264": "Six of the ten passages name the United States somewhere. Self-RAG ranks Oscar, Louisiana, a US town, 1st (0.991). The cross-encoder ranks Oscar Parish, in Sweden, 1st. Contriever's own order beats both (0.96). In Generation the same question fails: Self-RAG does not retrieve.",
+    "5997067": "Only the two Time to Come passages name August Derleth. IsREL gives Brendan I. Koerner, an American author with no link to the book, 0.989, just above the first of them (0.983), and drops the book's table of contents to 8th (0.843). The cross-encoder ranks them 1st and 5th."},
   gen: {
     "popqa:251876": "Llama2 guesses Boston, and with the passages it copies them back. Self-RAG writes one answer per passage, and all five are tagged Relevant and Fully supported. Only the scores separate them: Hobart 3.40, Chicago 3.39.",
     "popqa:5353264": "Self-RAG skips retrieval (0.10, below 0.2) and answers from memory: a fictional character. With the passages its best answer, the Academy Award statuette (3.12), would have been right. Llama2 says the United States either way.",
@@ -836,13 +839,14 @@ function summary() {
   const Qs = Object.values(D.sets[ds].q);
   const mean = s => (Qs.reduce((a, Q) => a + Q.n[s], 0) / Qs.length).toFixed(3);
   const count = c => Qs.filter(Q => sign(delta(Q)) === c).length;
-  $("sum").innerHTML = `Mean nDCG@10: BM25 ${mean(0)} · Cross-encoder ${mean(1)} · <b>Self-RAG ${mean(2)}</b><br>`
+  $("sum").innerHTML = `Mean nDCG@10: ${D.sets[ds].first?.[0] ?? "BM25"} ${mean(0)} · Cross-encoder ${mean(1)} · <b>Self-RAG ${mean(2)}</b><br>`
     + `<span class="up">${count("up")} better</span> · ${count("zero")} tied · <span class="down">${count("down")} worse</span> than the cross-encoder`;
 }
 
 function card(Q, d, s, g, twin) {
   const [title, text] = Q.docs[d], [bmRank, bm, ce, prel, sup] = Q.s[d];
-  const meta = s === 0 ? (bm == null ? `Wikipedia #${bmRank}` : `BM25 score ${bm.toFixed(1)}`) : `${bm == null ? "Wikipedia" : "BM25"} #${bmRank} · `
+  const first = bm == null ? Q.first?.[0] ?? "Wikipedia" : "BM25";
+  const meta = s === 0 ? (bm == null ? `${first} #${bmRank}` : `BM25 score ${bm.toFixed(1)}`) : `${first} #${bmRank} · `
     + (s === 1 ? `score ${ce.toFixed(2)}` : `P(Relevant) ${prel.toFixed(3)}` + (sup == null ? "" : ` · IsSUP ${sup.toFixed(2)}`));
   const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc((title + " " + text).slice(0, 90))}…&lt;/paragraph&gt;</code>`
     + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span></div>`;
@@ -857,7 +861,7 @@ const WHAT = ["word overlap", "MiniLM trained on MS MARCO", "P([Relevant]) after
 function column(Q, s) {
   const grade = Object.fromEntries(Q.g.map(g => [g[0], g[1]])), docs = Q.r[s], wiki = !s && Q.s[docs[0]]?.[1] == null;
   const twin = d => Q.twins?.[d] && docs.indexOf(Q.twins[d]) > -1 && docs.indexOf(Q.twins[d]) < docs.indexOf(d) ? Q.twins[d] : null;
-  return `<h2><span>${wiki ? "Wikipedia" : TITLES[s]}<small class="what">${wiki ? "its search order" : WHAT[s]}</small></span>`
+  return `<h2><span>${wiki ? Q.first?.[0] ?? "Wikipedia" : TITLES[s]}<small class="what">${wiki ? Q.first?.[1] ?? "its search order" : WHAT[s]}</small></span>`
     + `${Q.n ? `<span class="n"><b>${Q.n[s].toFixed(2)}</b><small>nDCG@10</small></span>` : ""}</h2>`
     + (s === 2 && Q.p ? `<div class="wait">${Q.p}</div>` : "") + `<ol class="docs">${docs.map(d => card(Q, d, s, grade[d], twin(d))).join("")}</ol>`;
 }
@@ -875,11 +879,11 @@ function relevant(Q, all) {
   $("reld").hidden = !Q.g.length;
   if (!Q.g.length) return;
   const shown = all ? Q.g : Q.g.slice(0, 10);
-  $("relsum").textContent = `Relevant documents (${Q.g.length})`;
+  $("relsum").textContent = `${Q.first ? "Passages with the answer" : "Relevant documents"} (${Q.g.length})`;
   const rows = shown.map(([d, , r]) => `<tr data-d="${esc(d)}"><td class="wide">${esc(Q.docs[d][0] || d)}</td>`
     + r.map(x => `<td class="${x == null ? "out" : x <= 10 ? "in" : ""}">${x ?? "—"}</td>`).join("") + "</tr>").join("");
   const more = Q.g.length > shown.length ? `<button id="more">all ${Q.g.length}</button>` : "";
-  $("rel").innerHTML = `<table class="t"><tr><th>Rank in each system${more}</th><th>BM25</th><th>Cross-encoder</th><th>Self-RAG</th></tr>${rows}</table>`;
+  $("rel").innerHTML = `<table class="t"><tr><th>Rank in each system${more}</th><th>${Q.first?.[0] ?? "BM25"}</th><th>Cross-encoder</th><th>Self-RAG</th></tr>${rows}</table>`;
 }
 
 function render(Q) {
@@ -992,7 +996,7 @@ function setMode(mode) {
 }
 
 function show(name, id) {
-  if (name !== ds) { ds = name; $("find").value = ""; summary(); if (D.sets[name]) $("corpus").value = name; }
+  if (name !== ds) { ds = name; $("find").value = ""; summary(); if (D.sets[name]) $("corpus").value = CORPUS[name]; }
   cur = id; session = null; tell(null); pinned = null;
   history.replaceState(null, "", "#" + name + "/" + encodeURIComponent(id));
   const mode = setMode(name === "gen" || name === "exp" ? name : "rank");
@@ -1004,7 +1008,7 @@ function show(name, id) {
   else if (mode === "gen") { showGen(GEN.find(E => E.id === id) || GEN[0]); playGen(); }
   else if (mode === "exp") { showExp(EXP.find(p => p.question.pair === id)); expAll(); playExp(); }
   else {
-    const S = D.sets[ds], Q = {...S.q[id], docs: S.docs, twins: S.twins}, x = delta(Q);
+    const S = D.sets[ds], Q = {...S.q[id], docs: S.docs, twins: S.twins, first: S.first}, x = delta(Q);
     render(Q);
     nav(`query ${esc(id)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder${REPLAY}`, true);
     replay();
@@ -1078,7 +1082,7 @@ const main = document.querySelector("main");
 main.onmouseover = e => mark(e.target.closest("[data-d]")?.dataset.d);
 main.onmouseleave = () => mark();
 main.onclick = e => {
-  if (e.target.id === "more") return relevant({...D.sets[ds].q[cur], docs: D.sets[ds].docs}, true);
+  if (e.target.id === "more") return relevant({...D.sets[ds].q[cur], docs: D.sets[ds].docs, first: D.sets[ds].first}, true);
   if (e.target.id === "replay") return play();
   if (e.target.closest(".txt.fold")) return e.target.closest(".txt").classList.toggle("fold");
   const el = e.target.closest("[data-d]");

@@ -1,4 +1,5 @@
-"""Data of the live demo: BM25, the spring cross-encoder (ce) and Self-RAG side by side on every test query.
+"""Data of the live demo: BM25, the spring cross-encoder (ce) and Self-RAG side by side on every test query, plus
+the PopQA tab of popqa_rank.py if it ran.
 Writes demo_data.js; demo.html then opens offline in any browser. From the testbed root, after method.py:
 python pairs/19-self-rag/demo/demo.py [--top-k 20] [--pins scifact:QID nfcorpus:QID ...]   (hero, failure, backups)"""
 import argparse, json, math, sys
@@ -37,8 +38,29 @@ def dataset(name, args):
     return {"label": LABELS[name], "q": out, "docs": docs, "twins": twins}
 
 
+def ndcg(order, labels):
+    ideal = sum(1 / math.log2(r + 2) for r in range(sum(labels)))
+    return round(sum(labels[i] / math.log2(r + 2) for r, i in enumerate(order[:TOP])) / ideal, 3)
+
+
+def popqa(rows):
+    """The tab of popqa_rank.py: Contriever's top 10, reordered by the cross-encoder and by Self-RAG."""
+    out, docs = {}, {}
+    for q, r in rows.items():
+        ids, n = [f"{q}:{i}" for i in range(len(r["passages"]))], range(len(r["passages"]))
+        orders = [list(n), sorted(n, key=lambda i: -r["ce"][i]), sorted(n, key=lambda i: -r["isrel"][i])]
+        pos = [{i: k for k, i in enumerate(o, 1)} for o in orders]
+        docs |= dict(zip(ids, r["passages"]))
+        out[q] = {"t": r["q"], "n": [ndcg(o, r["labels"]) for o in orders], "r": [[ids[i] for i in o] for o in orders],
+                  "s": {ids[i]: [i + 1, None, r["ce"][i], r["isrel"][i], None] for i in n},
+                  "g": [[ids[i], 1, [p[i] for p in pos]] for i in sorted(n, key=lambda i: min(p[i] for p in pos)) if r["labels"][i]]}
+    return {"label": "PopQA", "first": ["Contriever", "the paper's retriever"], "q": out, "docs": docs, "twins": {}}
+
+
 def main(args):
     sets = {name: dataset(name, args) for name in DATASETS}
+    if (HERE / "cache" / "popqa_rank.json").exists():
+        sets["popqa"] = popqa(json.load(open(HERE / "cache" / "popqa_rank.json", encoding="utf-8")))
     deltas = sorted((q["n"][2] - q["n"][1], name, qid) for name, s in sets.items() for qid, q in s["q"].items())
     for label, rows in (("hero", deltas[:-6:-1]), ("failure", deltas[:5])):
         print(f"{label} candidates, nDCG@10 Self-RAG - ce:")

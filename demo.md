@@ -20,6 +20,10 @@ The room proposes a query. If it is a test query, `/` finds it and the labels sh
 
 Backups: NFCorpus PLAIN-2470 *Is Milk Good for Our Bones?* (Self-RAG 0.70 against 0.58, BM25 0.38, the wildcard of the recording), PLAIN-2830 *Neurobiology of Artificial Sweeteners* (0.64 against 0.25), PLAIN-2081 *shelf life* (0.39 against 1.00: a two-word query, and IsREL prefers an abstract on organic fruit quality).
 
+## PopQA tab
+
+Self-RAG as a reranker on PopQA (`demo/popqa_rank.py`, about 20 min on a CPU): 12 questions with Contriever's top 10, where a passage counts as relevant when it holds a gold answer. Self-RAG 7B runs in 4-bit here. Mean nDCG@10: Contriever 0.793, cross-encoder 0.826, Self-RAG 0.793 (4 better than the cross-encoder, 3 tied, 5 worse). Hero: *In what country is Oscar?* (+0.18), the Generation failure. Failure: *Who is the author of Time to Come?* (−0.27): IsREL puts an unrelated American author (0.989) above the passage that names August Derleth (0.983).
+
 ## Generation and Experiment tabs
 
 These two tabs are not among the three demo queries. They serve the question round, or the two minutes of a live Rank.
