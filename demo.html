@@ -64,7 +64,7 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 .up{color:var(--up)}.down{color:var(--down)}.zero{color:var(--faint)}
 h1{max-width:920px;margin:8px 0 28px;font-size:26px;font-weight:600;line-height:1.3;letter-spacing:-.01em}
 .pill{font-weight:700}
-#gold{margin:-20px 0 26px;font-size:13px;color:var(--muted)}
+#gold{margin:-20px 0 10px;font-size:13px;color:var(--muted)}
 #cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
 h2{display:flex;justify-content:space-between;align-items:flex-end;margin:0 0 8px;padding-bottom:10px;font-size:14px;font-weight:600;border-bottom:1px solid var(--line)}
 h2 .n{text-align:right}
@@ -72,7 +72,7 @@ h2 .n b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabula
 h2 small{font-size:11px;font-weight:400;color:var(--faint)}
 #col2 h2 .n b{color:var(--accent)}
 ol.docs{list-style:none;margin:0;padding:0;counter-reset:r}
-.doc{position:relative;counter-increment:r;margin-bottom:2px;padding:7px 10px 7px 32px;border-radius:8px;cursor:pointer}
+.doc{position:relative;counter-increment:r;margin-bottom:2px;padding:7px 10px 7px 32px;background:var(--bg);border-radius:8px;cursor:pointer}
 .doc::before{content:counter(r);position:absolute;left:10px;top:7px;font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
 .doc:hover{background:var(--hover)}
 .doc.g1,.doc.g2{background:var(--rel-soft);box-shadow:inset 3px 0 var(--rel)}
@@ -165,6 +165,15 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
 .stat .meter{width:110px;margin:0}
 .form .txt{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 #empty p{color:var(--muted)}
+#scen{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
+#scen button{padding:2px 11px;font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px}
+#scen button:hover{color:var(--ink);border-color:var(--faint)}
+#scen button.on{color:var(--bg);background:var(--ink);border-color:var(--ink)}
+.path{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 30px;font-size:13px;color:var(--muted)}
+.path .chip{margin:0;cursor:default}
+.path i{font-style:normal;color:var(--faint)}
+.path b{color:var(--ink)}
+#replay{margin-left:12px;color:var(--accent)}
 @media (max-width:900px){header{gap:14px;padding:0 16px}main{padding:20px 16px 60px}#ask{flex-wrap:wrap;border-radius:16px}#cols,.forms{grid-template-columns:1fr}.model{grid-template-columns:1fr;gap:4px}.model>:last-child{text-align:left}#help dl{grid-template-columns:1fr}#nav{flex-wrap:wrap}#where{order:5;flex-basis:100%;margin:6px 0 0}}
 </style>
 </head>
@@ -194,6 +203,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>nDCG@10</dt><dd>1: the relevant documents fill the top. 0: none in the top 10.</dd>
       <dt>Click</dt><dd>A document's text, its scores, and what Self-RAG read.</dd>
       <dt>← →</dt><dd>Previous, next query: from Self-RAG's biggest gain over the cross-encoder to its biggest loss.</dd>
+      <dt>↻ Replay</dt><dd>The documents start in BM25's order and move to each reranker's.</dd>
     </dl>
     <dl id="help-gen" hidden>
       <dt>Llama2 7B</dt><dd>The base model, answering from memory.</dd>
@@ -204,7 +214,8 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <dt>Tokens</dt><dd>IsREL: is the passage relevant? IsSUP: does it support the answer? IsUSE: how useful is the answer, 1 to 5. Hover one for its probability.</dd>
       <dt>Score</dt><dd>IsREL + IsSUP + ½ IsUSE + fluency.</dd>
       <dt>✓ ✗</dt><dd>PopQA: contains a gold answer. SciFact: right verdict. ASQA: readings answered. NFCorpus: judge by reading.</dd>
-      <dt>Hero, fail</dt><dd>Picked automatically for each dataset.</dd>
+      <dt>Path</dt><dd>Under the question: retrieve or not, the passage kept, its reflection tokens, the verdict.</dd>
+      <dt>Hero, fail</dt><dd>Picked automatically for each dataset. The row below picks one example per Self-RAG path.</dd>
     </dl>
     <dl id="help-exp" hidden>
       <dt>Why</dt><dd>Our reranker gives Self-RAG each query as an instruction. Does a claim instead of a question change its judgments?</dd>
@@ -225,6 +236,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
       <ol id="list"></ol>
     </div>
   </div>
+  <div id="scen" hidden></div>
   <div id="rerank">
     <h1 id="qtext"></h1>
     <div id="cols"></div>
@@ -233,6 +245,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   <div id="gen" hidden>
     <h1 id="gq"></h1>
     <div id="gold"></div>
+    <div id="path" class="path"></div>
     <div id="answers"></div>
     <div class="how">
       <div class="row"><span>How Self-RAG answered</span><span id="sizes"></span></div>
@@ -242,6 +255,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
   </div>
   <div id="exp" hidden>
     <h1 id="eh"></h1>
+    <div id="change" class="path"></div>
     <div id="forms" class="forms"></div>
     <details><summary>Per passage</summary><table id="ptable" class="t"></table></details>
     <details><summary id="expsum">All examples</summary><div id="expall"></div></details>
@@ -261,7 +275,9 @@ const sign = x => x > 0.005 ? "up" : x < -0.005 ? "down" : "zero";
 const fmt = x => (x > 0.005 ? "+" : x < -0.005 ? "−" : "±") + Math.abs(x).toFixed(2);
 const secs = t => t < 1 ? Math.round(t * 1000) + " ms" : t.toFixed(1) + " s";
 const byDelta = S => Object.keys(S.q).sort((a, b) => delta(S.q[b]) - delta(S.q[a]));
-let ds, cur, pinned = null, status = null, liveRun = 0;
+let ds, cur, pinned = null, status = null, liveRun = 0, replayRun = 0, shownMode, shownQ;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const REPLAY = `<button id="replay" title="BM25's order, then each reranker's">↻ Replay</button>`;
 
 const EXD = typeof EXAMPLES === "undefined" || Array.isArray(EXAMPLES) ? {models: {}, items: []} : EXAMPLES;
 const DSN = {popqa: "PopQA", asqa: "ASQA", scifact: "SciFact", nfcorpus: "NFCorpus"};
@@ -314,6 +330,43 @@ Object.keys(DSN).forEach(n => {
   const hero = best(ps, p => expGain(p) + expMove(p));
   EPICKS[n] = {hero, fail: best(ps.filter(p => p !== hero), p => -expGain(p) + expMove(p))};
 });
+
+const kept = S => retrieves(S) && S.steps[0].best != null ? S.steps[0].cands[S.steps[0].best] : null;
+function said(r, g) {
+  const t = r?.tokens.find(x => x[0] === g);
+  return t ? [GROUPS[g][t[1].indexOf(Math.max(...t[1]))], Math.max(...t[1])] : [];
+}
+const SCEN = {gen: {noret: "No retrieval", full: "Fully supported", part: "Partially supported", nosup: "No support", irrel: "Irrelevant passage", again: "Retrieves again"},
+  exp: {ret: "Retrieval flips", ans: "Answer flips", sup: "Support changes", same: "No change"}};
+const SUPKEY = {"Fully supported": "full", "Partially supported": "part", "No support / Contradictory": "nosup"};
+function scen(S) {
+  const c = kept(S), [sup, ps] = said(c, "sup"), [rel, pr] = said(c, "rel"), o = {};
+  if (!retrieves(S)) o.noret = 1 - S.p_ret;
+  if (sup) o[SUPKEY[sup]] = ps;
+  if (rel === "Irrelevant") o.irrel = pr;
+  if (c && S.steps.length > 1) o.again = S.steps.length;
+  return o;
+}
+function flips(p) {
+  const q = p.question.out.selfrag7b, c = p.claim.out.selfrag7b, o = {};
+  const [sq, sc] = [q, c].map(S => GROUPS.sup.indexOf(said(kept(S), "sup")[0]));
+  if (retrieves(q) !== retrieves(c)) o.ret = Math.abs(q.p_ret - c.p_ret);
+  if (q.final.ok != null && c.final.ok != null && q.final.ok !== c.final.ok) o.ans = Math.abs(q.final.ok - c.final.ok);
+  if (sq >= 0 && sc >= 0 && sq !== sc) o.sup = Math.abs(sq - sc);
+  if (!Object.keys(o).length && agree(p.question, q) === agree(p.claim, c)) o.same = 1 - Math.abs(q.p_ret - c.p_ret);
+  return o;
+}
+const SCN = {gen: Object.fromEntries(GEN.map(E => [E.id, [E.ds, scen(E.out.selfrag7b)]])),
+  exp: Object.fromEntries(EXP.map(p => [p.question.pair, [p.question.ds, flips(p)]]))};
+
+const SPINS = Object.fromEntries(Object.entries(SCN).map(([k, m]) => {
+  const used = new Set(), all = Object.entries(m);
+  return [k, Object.entries(SCEN[k]).flatMap(([s, label]) => {
+    const xs = all.filter(([, [, o]]) => s in o), fresh = xs.filter(([x]) => !used.has(x));
+    const best = (fresh.length ? fresh : xs).reduce((a, x) => !a || x[1][1][s] > a[1][1][s] ? x : a, null);
+    return best ? (used.add(best[0]), [[label, best[0], DSN[best[1][0]]]]) : [];
+  })];
+}));
 
 function pinsFor(k, id) {
   if (k === "gen") {
@@ -404,13 +457,36 @@ function step(d) {
 }
 
 function nav(where, browsable) {
+  const buttons = pins => pins.map(([label, id, tip]) => `<button data-q="${esc(id)}" class="${id === cur ? "on" : ""}" title="${esc(tip || "")}">${label}</button>`).join("");
   $("where").innerHTML = where;
   ["prev", "count", "next", "pins"].forEach(k => $(k).hidden = !browsable);
+  $("scen").hidden = !(browsable && SCN[ds]);
   if (browsable) {
     $("count").textContent = `${seq().indexOf(cur) + 1} / ${seq().length}`;
-    $("pins").innerHTML = pinsFor(ds, cur).map(([label, id, tip]) => `<button data-q="${esc(id)}" class="${id === cur ? "on" : ""}" title="${esc(tip || "")}">${label}</button>`).join("");
+    $("pins").innerHTML = buttons(pinsFor(ds, cur));
+    if (SCN[ds]) $("scen").innerHTML = buttons(SPINS[ds]);
   }
   browse(false);
+}
+
+function pathLine(E, S) {
+  const c = kept(S), chip = r => g => { const [l] = said(r, g); return l ? `<span class="chip ${TONE[l] || ""}">${esc(l.replace(":", " "))}</span>` : ""; };
+  const parts = [`Retrieve? <b>${retrieves(S) ? "yes" : "no"}</b> ${S.p_ret.toFixed(2)}`];
+  if (!retrieves(S)) parts.push("answers from memory", chip(S.off)("use"));
+  else if (c) parts.push(`passage${S.steps.length > 1 ? "s " + S.steps.map(s => s.best + 1).join(", ") : " " + (S.steps[0].best + 1)} kept`, ...["rel", "sup", "use"].map(chip(c)));
+  else parts.push(`<span class="pending">reading the passages…</span>`);
+  if (S.final) parts.push(badge(E, S.final.ok));
+  return parts.filter(Boolean).map(x => `<span>${x}</span>`).join("<i>→</i>");
+}
+
+function changed(p) {
+  const q = p.question.out.selfrag7b, c = p.claim.out.selfrag7b, sup = S => said(kept(S), "sup")[0];
+  const tag = l => l ? `<span class="chip ${TONE[l]}">${esc(l)}</span>` : "no passage";
+  return [`${p.question.ds === "popqa" ? "Statement" : "Claim"} instead of question:`,
+    `Retrieve? ${q.p_ret.toFixed(2)} → <b>${c.p_ret.toFixed(2)}</b>`,
+    `IsREL agrees ${agree(p.question, q)} → <b>${agree(p.claim, c)}</b> of 5`,
+    `${tag(sup(q))} → ${tag(sup(c))}`,
+    q.final.ok != null && c.final.ok != null ? `${badge(p.question, q.final.ok)} → ${badge(p.claim, c.final.ok)}` : ""].filter(Boolean).map(x => `<span>${x}</span>`).join("<i>·</i>");
 }
 
 const SOURCE = {wikipedia: "Wikipedia passages", scifact: "SciFact abstracts", nfcorpus: "NFCorpus abstracts"};
@@ -439,6 +515,7 @@ function showGen(E) {
   }).join("") + (missing.length ? `<p class="missing">Not run: ${missing.join(", ")}</p>` : "");
   if (!E.out[size]) size = "selfrag7b";
   const S = E.out[size];
+  $("path").innerHTML = pathLine(E, S);
   $("sizes").innerHTML = E.out.selfrag13b ? ["selfrag7b", "selfrag13b"].map(k => `<button data-size="${k}" class="${k === size ? "on" : ""}">${k.slice(7).toUpperCase()}</button>`).join("") : "";
   $("decide").innerHTML = stepOne(E, S);
   $("cands").innerHTML = later(E, S);
@@ -508,6 +585,7 @@ async function rank(q, corpus) {
   const ids = r.ids, s = Object.fromEntries(ids.map((d, i) => [d, [i + 1, r.bm25[i], r.ce[i]]]));
   const Q = {t: q, n: null, g: [], s, docs: r.docs, r: [ids.slice(0, 10), [...ids].sort((a, b) => s[b][2] - s[a][2]).slice(0, 10), ""]};
   render(Q);
+  replay([1]);
   nav(`Your query · ${corpus === "wikipedia" ? "Wikipedia" : "BM25"} top ${ids.length} · no labels`, false);
   const stepN = status.device.startsWith("CPU") ? 1 : 4;
   for (let i = 0; i < ids.length; i += stepN) {
@@ -520,6 +598,8 @@ async function rank(q, corpus) {
   }
   Q.r[2] = [...ids].sort((a, b) => s[b][3] - s[a][3]).slice(0, 10);
   $("col2").innerHTML = column(Q, 2);
+  nav(`Your query · ${corpus === "wikipedia" ? "Wikipedia" : "BM25"} top ${ids.length} · no labels${REPLAY}`, false);
+  replay([2]);
   say(`Done in ${secs((performance.now() - t0) / 1000)}.`);
 }
 
@@ -585,12 +665,13 @@ function showExp(p) {
   const popqa = p.question.ds === "popqa";
   nav(datasets(p.question.ds), true);
   $("eh").textContent = popqa ? "Question or statement?" : "Question or claim?";
+  $("change").innerHTML = changed(p);
   $("forms").innerHTML = [["question", "Question"], ["claim", popqa ? "Statement" : "Claim"]].map(([f, title]) => {
     const E = p[f], S = E.out.selfrag7b, b = S.steps[0].best;
     return `<div class="form"><h4>${title}</h4><div class="q">${esc(E.q)}</div>`
       + `<div class="stat"><span>Retrieve?</span><div class="meter"><i style="width:${100 * S.p_ret}%"></i><b style="left:${100 * S.threshold}%"></b></div><b>${S.p_ret.toFixed(2)}</b></div>`
       + `<div class="stat"><span>IsREL agrees</span><b>${agree(E, S)} / 5</b></div>`
-      + `<div class="stat"><span>Answer from</span><b>passage ${b + 1}${E.labels[b] ? ", labelled" : ""}</b></div>`
+      + `<div class="stat"><span>Answer from</span><b>${retrieves(S) ? `passage ${b + 1}${E.labels[b] ? ", labelled" : ""}` : "memory"}</b></div>`
       + `<div class="txt">${chips(S.final)} ${badge(E, S.final.ok)}</div></div>`;
   }).join("");
   const lab = popqa ? "has the answer" : "relevant";
@@ -644,10 +725,38 @@ function relevant(Q, all) {
 }
 
 function render(Q) {
-  pinned = null;
+  pinned = null; shownQ = Q;
   $("qtext").textContent = Q.t;
   relevant(Q, false);
   $("cols").innerHTML = Q.r.map((_, s) => `<section id="col${s}">${column(Q, s)}</section>`).join("");
+}
+
+function replay(cols = [1, 2]) {
+  const base = $("col0")?.querySelector("ol");
+  if (calm.matches || !base) return;
+  const run = ++replayRun, y = (el, ol) => el.getBoundingClientRect().top - ol.getBoundingClientRect().top;
+  $("cols").querySelectorAll(".doc").forEach(el => el.getAnimations().forEach(a => a.cancel()));
+  const from = Object.fromEntries([...base.children].map(el => [el.dataset.d, y(el, base)]));
+  const n0 = parseFloat($("col0").querySelector("h2 .n b")?.textContent), row = base.offsetHeight / base.children.length;
+  const below = d => base.offsetHeight + row * Math.max(0, (shownQ?.s[d]?.[0] ?? 11) - 11) + 16;
+  cols.forEach(s => {
+    const ol = $("col" + s)?.querySelector("ol");
+    if (!ol) return;
+    [...ol.children].forEach((el, i) => {
+      const y0 = from[el.dataset.d];
+      el.animate([{transform: `translateY(${(y0 ?? below(el.dataset.d)) - y(el, ol)}px)`, opacity: y0 == null ? 0 : 1}, {transform: "none", opacity: 1}],
+        {duration: 1000, delay: 450 + 25 * i, easing: "cubic-bezier(.3,.6,.2,1)", fill: "backwards"});
+    });
+    const b = $("col" + s).querySelector("h2 .n b");
+    if (!b || isNaN(n0)) return;
+    const n1 = +(b.dataset.v ??= b.textContent), t0 = performance.now() + 450;
+    const tick = t => {
+      const k = run === replayRun ? Math.min(1, Math.max(0, (t - t0) / 1000)) : 1;
+      b.textContent = (n0 + (n1 - n0) * (1 - (1 - k) ** 3)).toFixed(2);
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
 }
 
 function setMode(mode) {
@@ -656,6 +765,9 @@ function setMode(mode) {
   $("exp").hidden = $("help-exp").hidden = mode !== "exp";
   $("empty").hidden = mode !== "empty";
   $("nav").hidden = mode === "none";
+  if (mode !== shownMode && !calm.matches)
+    $({rank: "rerank", gen: "gen", exp: "exp", empty: "empty"}[mode])?.animate([{opacity: 0, transform: "translateY(12px)"}, {opacity: 1, transform: "none"}], {duration: 320, easing: "ease-out"});
+  shownMode = mode;
   return mode;
 }
 
@@ -674,7 +786,8 @@ function show(name, id) {
   else {
     const S = D.sets[ds], Q = {...S.q[id], docs: S.docs}, x = delta(Q);
     render(Q);
-    nav(`query ${esc(id)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder`, true);
+    nav(`query ${esc(id)} · <span class="pill ${sign(x)}">${fmt(x)}</span> vs cross-encoder${REPLAY}`, true);
+    replay();
   }
 }
 
@@ -745,6 +858,7 @@ main.onmouseover = e => mark(e.target.closest("[data-d]")?.dataset.d);
 main.onmouseleave = () => mark();
 main.onclick = e => {
   if (e.target.id === "more") return relevant({...D.sets[ds].q[cur], docs: D.sets[ds].docs}, true);
+  if (e.target.id === "replay") return replay();
   const el = e.target.closest("[data-d]");
   if (el) { pinned = pinned === el.dataset.d ? null : el.dataset.d; mark(el.dataset.d); }
 };
@@ -755,7 +869,7 @@ $("tabs").onclick = e => {
   const k = b.dataset.ds;
   show(k, pinsFor(k, null)[0]?.[1] || "");
 };
-$("pins").onclick = e => { const b = e.target.closest("button"); if (b) show(ds, b.dataset.q); };
+$("pins").onclick = $("scen").onclick = e => { const b = e.target.closest("button"); if (b) show(ds, b.dataset.q); };
 $("where").onclick = e => {
   const b = e.target.closest("button[data-set]");
   if (b) show(ds, ds === "gen" ? PICKS[b.dataset.set].hero.id : EPICKS[b.dataset.set].hero.question.pair);
