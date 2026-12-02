@@ -24,7 +24,7 @@ main{max-width:1120px;margin:0 auto;padding:32px 24px 100px}
 #ask{display:flex;align-items:center;gap:4px;max-width:780px;padding:5px 5px 5px 20px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
 #ask:focus-within{border-color:var(--accent)}
 #q{flex:1;min-width:0;padding:8px 0;font-size:16px;background:none;border:0;outline:0}
-#corpus{font-size:13px;color:var(--muted);background:none;border:0;outline:0;cursor:pointer}
+#corpus{font-size:13px;color:var(--muted);background:none;border:0;outline:0;cursor:pointer;text-align-last:right}
 #corpus option{background:var(--panel);color:var(--ink)}
 #ask button{padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--accent)}
 #ask button.primary{background:var(--accent);color:var(--bg)}
@@ -207,7 +207,7 @@ code.prompt{display:block;padding:10px 12px;white-space:pre-wrap;font:12.5px/1.4
     <dl id="help-rank">
       <dt>BM25</dt><dd>Word matching, rare words weigh more. Its top candidates are all the rerankers see.</dd>
       <dt>Cross-encoder</dt><dd>The spring baseline: MiniLM trained on MS MARCO, reads query and document together.</dd>
-      <dt>Self-RAG</dt><dd>Our method: Self-RAG 7B reads each document as a retrieved passage; we rank by P([Relevant]). No generation, no training.</dd>
+      <dt>Self-RAG</dt><dd>Our method: Self-RAG 7B reads each document as a retrieved passage. We rank by P([Relevant]). No generation, no training.</dd>
       <dt>Green</dt><dd>Labelled relevant (thicker: highly relevant).</dd>
       <dt>nDCG@10</dt><dd>1: the relevant documents fill the top. 0: none in the top 10.</dd>
       <dt>Click</dt><dd>A document's text, its scores, and what Self-RAG read.</dd>
