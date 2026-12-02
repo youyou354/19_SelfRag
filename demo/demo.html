@@ -906,7 +906,7 @@ function card(Q, d, s, g, twin, rank) {
   const c = Q.ans?.[d], reply = s !== 2 || !Q.ans || !(d in Q.ans) ? ""
     : !c ? `<p class="pending">Self-RAG is writing its answer from this passage…</p>` : c.error ? `<p class="pending">${esc(c.error)}</p>`
     : `<span class="then">then it writes:</span><div class="txt">${chips(c)}</div>${scoreLine(c)}`;
-  const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc(title)}\n${esc(text)}`
+  const why = s !== 2 ? "" : `<div class="why"><code>### Instruction:\n${esc(Q.t)}\n\n### Response:\n[Retrieval]&lt;paragraph&gt;${esc(title)} ${esc(text)}`
     + `${!Q.live && text.length >= 400 ? "…" : ""}&lt;/paragraph&gt;</code>`
     + `<span>next token: <b>[Relevant] ${prel.toFixed(3)}</b>, [Irrelevant] ${(1 - prel).toFixed(3)}</span>${reply}</div>`;
   const val = s === 0 ? bm?.toFixed(1) : s === 1 ? ce.toFixed(2) : prel?.toFixed(3);

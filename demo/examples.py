@@ -315,14 +315,14 @@ class SelfRAG:
                 "seq": seq, **s, "score": seq + s["rel"] + s["sup"] + 0.5 * s["use"]}
 
     def isrel(self, prompt, p):
-        """P([Relevant]) against P([Irrelevant]) right after the passage, kept: an answer and a ranking read the same prompt."""
+        """P([Relevant]) against P([Irrelevant]) right after the passage, kept for the next ranking of the same query."""
         rel, irr = (float(p[t]) for t in self.lm.token_ids(GROUPS["rel"]))
         self.seen[prompt] = rel / (rel + irr)
         return self.seen[prompt]
 
     def relevance(self, q, passage):
-        """The reranker's IsREL."""
-        prompt = self.head(q) + f"[Retrieval]<paragraph>{passage[0]}\n{passage[1]}</paragraph>"
+        """The reranker's IsREL, on the document as the evaluation reads it (testbed.doc_texts): title, a space, the text."""
+        prompt = self.head(q) + f"[Retrieval]<paragraph>{passage[0]} {passage[1]}</paragraph>"
         return self.seen[prompt] if prompt in self.seen else self.isrel(prompt, self.lm.next_probs(prompt))
 
     def off(self, inst, max_new=100):
@@ -333,11 +333,8 @@ class SelfRAG:
 
     def continuations(self, context, passages, batch=3, max_new=100, long=False):
         """One continuation per passage; in a long answer each stops where the model asks for passages again."""
-        prompts = [context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in passages]
-        res = self.lm.generate(prompts, batch, max_new, self.wants_retrieval if long else None)
-        for prompt, (_, probs, _) in zip(prompts, res):
-            if probs:
-                self.isrel(prompt, probs[0])
+        res = self.lm.generate([context + f"[Retrieval]<paragraph>{t}\n{x}</paragraph>" for t, x in passages],
+                               batch, max_new, self.wants_retrieval if long else None)
         return [self.critique(g, probs) | {"more": stopped} for g, probs, stopped in res]
 
 
