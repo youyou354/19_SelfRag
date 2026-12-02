@@ -1,6 +1,6 @@
 # Demo: Self-RAG as a reranker, side by side with the spring cross-encoder
 
-`demo/demo.html` opens offline in any browser. `python pairs/19-self-rag/demo/live.py` serves the same page with a question box that answers or ranks any query on a laptop CPU (a minute to answer, two to rank ten documents). Each query shows the top 10 of BM25, the cross-encoder and Self-RAG. The two rerankers start from BM25's order and move to their own (↻ Replay). Green: labelled relevant. Click a document for its text and, in the Self-RAG column, the prompt the model read and its P([Relevant]).
+`demo/demo.html` opens offline in any browser. `python pairs/19-self-rag/demo/live.py` serves the same page with a question box that answers or ranks any query on a laptop CPU (about a minute to answer, 75 s to rank ten documents, with nothing else running). Each query shows the top 10 of BM25, the cross-encoder and Self-RAG. The two rerankers start from BM25's order and move to their own (↻ Replay). Green: labelled relevant. Click a document for its text and, in the Self-RAG column, the prompt the model read and its P([Relevant]).
 
 ## Hero: SciFact 768
 
@@ -16,7 +16,7 @@ nDCG@10: BM25 0.63, **cross-encoder 1.00**, Self-RAG 0.00. Claim 3 loses as much
 
 ## Wildcard
 
-The room proposes a query. If it is a test query, `/` finds it and the labels show who wins. Otherwise we type it in the live box, pick NFCorpus, SciFact or Wikipedia, and press **Rank**: BM25 and the cross-encoder at once, then Self-RAG reads the ten documents in about two minutes. No labels exist for a new query, so the room judges. **Answer** instead shows Self-RAG's decision to retrieve, one answer per passage and its critique, in about a minute. Either button prepares the other mode in the background, after its own: a dot pulses on the other button, then turns green, and switching shows it at once. NFCorpus stores 40 abstracts twice under two ids: the live search keeps one, and the precomputed rankings label the second copy.
+The room proposes a query. If it is a test query, `/` finds it and the labels show who wins. Otherwise we type it in the live box, pick NFCorpus, SciFact or Wikipedia, and press **Rank**: BM25 and the cross-encoder at once, then Self-RAG reads the ten documents in about 75 s. No labels exist for a new query, so the room judges. **Answer** instead shows Self-RAG's decision to retrieve, one answer per passage and its critique, in about a minute. Either button prepares the other mode in the background, after its own: a dot pulses on the other button, then turns green, and switching shows it at once. NFCorpus stores 40 abstracts twice under two ids: the live search keeps one, and the precomputed rankings label the second copy.
 
 Backups: NFCorpus PLAIN-2470 *Is Milk Good for Our Bones?* (Self-RAG 0.70 against 0.58, BM25 0.38, the wildcard of the recording), PLAIN-2830 *Neurobiology of Artificial Sweeteners* (0.64 against 0.25), PLAIN-2081 *shelf life* (0.39 against 1.00: a two-word query, and IsREL prefers an abstract on organic fruit quality).
 
