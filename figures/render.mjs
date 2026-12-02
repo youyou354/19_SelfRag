@@ -19,5 +19,5 @@ const shot = async (hash, name, height = 860) => {
   await demo.screenshot({ path: path.join(here, name + '.png'), clip: { x: 0, y: 0, width: 1280, height } })
 }
 await shot('#scifact/768', 'demo-rank')
-await shot('#gen/popqa:5997067', 'demo-generation', 1200)
+await shot('#gen/popqa:251876', 'demo-generation', 1400)
 await browser.close()

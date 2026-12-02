@@ -70,7 +70,7 @@ For each (query, document) pair of the BM25 top 20, Self-RAG reads the query as 
 
 ![The demo: BM25, the cross-encoder and Self-RAG on the same query](figures/demo-rank.png)
 
-![The demo's Generation tab: one answer per passage, each with its critique and score](figures/demo-generation.png)
+![The demo's Generation tab: Llama2 with and without passages, then Self-RAG's answer per passage with its critique and score](figures/demo-generation.png)
 
 ## What we did not do
 
