@@ -16,11 +16,13 @@ nDCG@10: BM25 0.63, **cross-encoder 1.00**, Self-RAG 0.00. Claim 3 loses as much
 
 ## Wildcard
 
-The room proposes a query. If it is a test query, `/` finds it and the labels show who wins. Otherwise we type it in the live box, pick NFCorpus or SciFact, and press **Rank** (BM25 and the cross-encoder at once, Self-RAG reads ten documents in about two minutes) or **Answer** (Self-RAG's decision to retrieve, one answer per passage and its critique, in about a minute).
+The room proposes a query. If it is a test query, `/` finds it and the labels show who wins. Otherwise we type it in the live box, pick NFCorpus, SciFact or Wikipedia, and press **Rank**: BM25 and the cross-encoder at once, then Self-RAG reads the ten documents in about two minutes. No labels exist for a new query, so the room judges. **Answer** instead shows Self-RAG's decision to retrieve, one answer per passage and its critique, in about a minute.
 
-Backups: NFCorpus PLAIN-2830 *Neurobiology of Artificial Sweeteners* (Self-RAG 0.64 against 0.25), NFCorpus PLAIN-2081 *shelf life* (0.39 against 1.00: a two-word query, and IsREL prefers an abstract on organic fruit quality).
+Backups: NFCorpus PLAIN-2470 *Is Milk Good for Our Bones?* (Self-RAG 0.70 against 0.58, BM25 0.38, the wildcard of the recording), PLAIN-2830 *Neurobiology of Artificial Sweeteners* (0.64 against 0.25), PLAIN-2081 *shelf life* (0.39 against 1.00: a two-word query, and IsREL prefers an abstract on organic fruit quality).
 
 ## Generation and Experiment tabs
+
+These two tabs are not among the three demo queries. They serve the question round, or the two minutes of a live Rank.
 
 The Generation tab replays Self-RAG 7B and the Llama2 7B base model, from memory and with the same 5 passages, on 42 precomputed items: 12 PopQA, 6 ASQA, 12 SciFact and 12 NFCorpus. PopQA and ASQA use the paper's top 5 passages, the others the BM25 top 5. Both models run in 4-bit on a laptop CPU. Under the question, a line shows each of Self-RAG's decisions. Each candidate answer has its score split into fluency, IsREL, IsSUP and ½ IsUSE. The scenario row picks one example per path: no retrieval, fully, partially and not supported.
 
@@ -35,4 +37,4 @@ The Experiment tab asks 36 of these items twice, as a question and as a claim or
 
 ## Fallback recording
 
-[`demo/fallback.mp4`](demo/fallback.mp4), 1 min 59 s, the offline page: the hero and its prompt, the replay, the failure and its ranks, the Generation hero (Hobart by 0.01) and failure (Oscar), then question against statement for both.
+[`demo/fallback.mp4`](demo/fallback.mp4), 1 min 42 s, the offline page. The three queries: the hero with its prompt and the replay, the failure and its ranks, a wildcard found with the search box (*Is Milk Good for Our Bones?*). Then the Generation hero (Hobart by 0.01) and failure (Oscar), and the question against the statement.
