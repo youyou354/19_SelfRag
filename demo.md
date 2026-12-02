@@ -32,4 +32,4 @@ The Experiment tab asks 36 of these items twice, as a question and as a claim or
 
 ## Fallback recording
 
-Two minutes, the three tabs: `demo/fallback.webm` (link to add once uploaded).
+[`demo/fallback.mp4`](demo/fallback.mp4), 1 min 46 s, the offline page: the hero and its prompt, the replay, the failure and its ranks, the Generation hero and failure, then question against claim.
